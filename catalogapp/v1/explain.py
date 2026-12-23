@@ -19,7 +19,8 @@ def render_text(ex):
     used, total = len(ex["used"]), len(ex["endpoints"])
     lines.append(f"  mother sha256 {_short(ex['query_sha256'])}   endpoints used {used}/{total}")
     for e in ex["endpoints"]:
-        extra = f"  tuples {e['tuples']}  memberships {e['memberships']}" if e["status"] != "unreachable" else ""
+        extra = (f"  {e['bytes']} B  tuples {e['tuples']}  memberships {e['memberships']}"
+                 if e["status"] != "unreachable" else "")
         note = f"  ({e['detail']})" if e["detail"] else ""
         lines.append(f"    {e['name']:<24} {e['status']:<17} {e['elapsed_ms']:>6} ms{extra}{note}")
     if ex.get("context"):

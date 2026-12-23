@@ -50,6 +50,7 @@ class EndpointReport:
     status: str = "unreachable"
     detail: str = ""
     elapsed_ms: int = 0
+    bytes: int = 0                   # size of the answer: what the endpoint sent to Central
     tuples: int = 0
     memberships: int = 0
     components: dict = field(default_factory=dict)   # component id -> bindings, multiplicity
@@ -57,7 +58,7 @@ class EndpointReport:
     def to_dict(self):
         return {"name": self.name, "url": self.url, "logo_url": self.logo_url, "status": self.status,
                 "status_text": STATUS_TEXT[self.status], "detail": self.detail,
-                "elapsed_ms": self.elapsed_ms, "tuples": self.tuples,
+                "elapsed_ms": self.elapsed_ms, "bytes": self.bytes, "tuples": self.tuples,
                 "memberships": self.memberships, "components": self.components}
 
 
@@ -107,7 +108,7 @@ def _looks_historic(data):
 def _report(reply):
     ep = reply.endpoint
     return EndpointReport(name=ep.name, url=ep.url, logo_url=getattr(ep, "logo_url", "") or "",
-                          elapsed_ms=reply.elapsed_ms)
+                          elapsed_ms=reply.elapsed_ms, bytes=getattr(reply, "bytes", 0))
 
 
 def _classify(mother, replies):

@@ -309,3 +309,38 @@ class SharedContractTests(SimpleTestCase):
             self.skipTest("endpoint repository not found next to Central")
         ours = Path(hc.__file__)
         self.assertEqual(ours.read_bytes(), theirs.read_bytes())
+
+
+class DispatchMeasureTests(SimpleTestCase):
+    """The size of each answer and the choice of endpoints, used by the experiments."""
+
+    def test_reply_records_the_size_of_the_answer_and_dispatch_can_be_restricted(self):
+        from unittest import mock
+
+        from catalogapp import dispatch as d
+
+        class Resp:
+            status_code = 200
+            content = b'{"boolean": true}'
+
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return {"boolean": True}
+
+        eps = [SimpleNamespace(name="A", url="http://a"), SimpleNamespace(name="B", url="http://b")]
+        with mock.patch("catalogapp.dispatch.requests.post", return_value=Resp()) as post:
+            replies = d.dispatch_detailed({"query": "ASK {}"}, endpoints=eps[:1])
+        self.assertEqual([r.endpoint.name for r in replies], ["A"])
+        self.assertEqual(replies[0].bytes, len(Resp.content))
+        self.assertEqual(post.call_count, 1)
+
+    def test_the_inspector_reports_bytes(self):
+        doc = load("two_sites_c9orf72_sod1")
+
+        def dispatch(fields, accept=None):
+            return [Reply(ep(n), data=env, elapsed_ms=5, bytes=1234) for n, env in doc["responses"].items()]
+        run = run_v1(doc["query"], dispatch=dispatch)
+        self.assertEqual([e["bytes"] for e in run.explain["endpoints"]], [1234, 1234])
+        self.assertIn("1234 B", explain.render_text(run.explain))

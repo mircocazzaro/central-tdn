@@ -28,6 +28,7 @@ class Reply:
     error: str = ''            # exception type name when there is no JSON answer
     elapsed_ms: int = 0
     http_status: int = 0
+    bytes: int = 0             # size of the response body: what the endpoint sent out
 
 
 def _post_timed(ep, fields, accept):
@@ -45,6 +46,7 @@ def _post_timed(ep, fields, accept):
             timeout=ENDPOINT_TIMEOUT,
         )
         reply.http_status = resp.status_code
+        reply.bytes = len(resp.content)
         resp.raise_for_status()
         reply.data = resp.json()
     except (requests.RequestException, ValueError) as exc:
@@ -54,13 +56,14 @@ def _post_timed(ep, fields, accept):
     return reply
 
 
-def dispatch_detailed(fields, accept='application/sparql-results+json'):
-    """POST ``fields`` to all endpoints concurrently; one ``Reply`` per endpoint, in table order.
+def dispatch_detailed(fields, accept='application/sparql-results+json', endpoints=None):
+    """POST ``fields`` to the endpoints concurrently; one ``Reply`` per endpoint, in table order.
 
-    Unlike ``dispatch`` it keeps the elapsed time and the failure reason of each
-    endpoint, which the query-plan inspector shows.
+    Unlike ``dispatch`` it keeps the elapsed time, the size of the answer and the failure reason of each
+    endpoint, which the query-plan inspector and the experiments show. ``endpoints`` restricts the request to
+    those endpoints (default: all of them).
     """
-    endpoints = list(Endpoint.objects.all())
+    endpoints = list(Endpoint.objects.all()) if endpoints is None else list(endpoints)
     if not endpoints:
         return []
     with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(endpoints))) as pool:
