@@ -1,5 +1,5 @@
 from django.urls import path
-from . import compose_views, views
+from . import compose_views, explain_views, views
 
 urlpatterns = [
     path('',              views.central_catalog,      name='central_catalog'),
@@ -9,6 +9,9 @@ urlpatterns = [
     path('compose/vocabulary/',  compose_views.compose_vocabulary, name='compose_vocabulary'),
     path('compose/plan/',        compose_views.compose_plan,       name='compose_plan'),
     path('compose/run/',         compose_views.compose_run,        name='compose_run'),
+    # query plan inspector (v1)
+    path('explain/',     explain_views.explain_page, name='explain'),
+    path('explain/run/', explain_views.explain_run,  name='explain_run'),
     # endpoint manager
     path('manager/',            views.endpoint_manager, name='endpoint_manager'),
     path('manager/add/',        views.endpoint_add,     name='endpoint_add'),

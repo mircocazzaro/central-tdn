@@ -1,0 +1,359 @@
+{
+ "catalog": {
+  "prologue": "PREFIX t: <urn:t:>\n",
+  "templates": [
+   {
+    "description": "patients and variants",
+    "key": "rows_variant_L1",
+    "level": 1,
+    "params": {},
+    "sparql": "SELECT ?x ?v ?d WHERE { ?x t:variant ?v . ?x t:takes ?d . }"
+   },
+   {
+    "description": "patients and age",
+    "key": "rows_age_L1",
+    "level": 1,
+    "params": {},
+    "sparql": "SELECT ?x ?a WHERE { ?x t:age ?a . }"
+   },
+   {
+    "description": "drug labels",
+    "key": "rows_label_L3",
+    "level": 3,
+    "params": {},
+    "sparql": "SELECT ?d ?l WHERE { ?d t:label ?l . }"
+   },
+   {
+    "description": "who takes what",
+    "key": "rows_takes_L1",
+    "level": 1,
+    "params": {},
+    "sparql": "SELECT ?x ?d WHERE { ?x t:takes ?d . }"
+   },
+   {
+    "description": "drugs with optional label",
+    "key": "optional_label_L3",
+    "level": 3,
+    "params": {},
+    "sparql": "SELECT ?d ?l WHERE { ?p t:takes ?d . OPTIONAL { ?d t:label ?l } }"
+   }
+  ],
+  "version": 1
+ },
+ "contributed": {
+  "A": true,
+  "B": true
+ },
+ "description": "2 witnesses in A x 3 in B sharing a drug: COUNT(*) is 6",
+ "expected": [
+  {
+   "count": 1,
+   "row": [
+    "\"6\"^^<http://www.w3.org/2001/XMLSchema#integer>"
+   ]
+  }
+ ],
+ "graphs": {
+  "A": "@prefix t: <urn:t:> . <urn:A:1> t:variant <urn:V1> . <urn:A:1> t:takes <urn:d> . <urn:A:2> t:variant <urn:V1> . <urn:A:2> t:takes <urn:d> .",
+  "B": "@prefix t: <urn:t:> . <urn:B:0> t:variant <urn:V2> . <urn:B:0> t:takes <urn:d> . <urn:B:1> t:variant <urn:V2> . <urn:B:1> t:takes <urn:d> . <urn:B:2> t:variant <urn:V2> . <urn:B:2> t:takes <urn:d> ."
+ },
+ "note": "",
+ "profile": {
+  "local_positions": [
+   {
+    "index": 1,
+    "predicate": "*"
+   }
+  ],
+  "reference_predicates": [],
+  "site_prefixes": [],
+  "version": 1
+ },
+ "query": "PREFIX t: <urn:t:>\nSELECT (COUNT(*) AS ?n) WHERE { ?p1 t:variant <urn:V1> . ?p1 t:takes ?d . ?p2 t:variant <urn:V2> . ?p2 t:takes ?d . }",
+ "responses": {
+  "A": {
+   "context": {
+    "catalog_sha256": "c5ed8d7e4c1069cdb7a07aa2f0e9725faee153f0b0c9e1fb2cb225cde41b40de",
+    "ontology_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "planner_version": "1",
+    "profile_sha256": "70311fcca6f892be4cbc0bd7ca55c022c40ed0c7cfa35e48f1ebb035e638b636"
+   },
+   "memberships": [
+    {
+     "column_indices": [
+      0
+     ],
+     "component_id": "b0.c0",
+     "multiplicity": "2",
+     "tuple_index": 0
+    }
+   ],
+   "plan": {
+    "algebra_version": "rdflib-7.6.0-hdn-1",
+    "bgps": [
+     {
+      "atoms": [
+       {
+        "id": "b0.a0",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "p1"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:takes"
+         },
+         {
+          "type": "var",
+          "value": "d"
+         }
+        ]
+       },
+       {
+        "id": "b0.a1",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "p1"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:variant"
+         },
+         {
+          "type": "uri",
+          "value": "urn:V1"
+         }
+        ]
+       },
+       {
+        "id": "b0.a2",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "p2"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:takes"
+         },
+         {
+          "type": "var",
+          "value": "d"
+         }
+        ]
+       },
+       {
+        "id": "b0.a3",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "p2"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:variant"
+         },
+         {
+          "type": "uri",
+          "value": "urn:V2"
+         }
+        ]
+       }
+      ],
+      "id": "b0",
+      "path": [
+       "p",
+       "p",
+       "p",
+       "p",
+       "p"
+      ]
+     }
+    ],
+    "components": [
+     {
+      "atom_ids": [
+       "b0.a0",
+       "b0.a1"
+      ],
+      "bgp_id": "b0",
+      "id": "b0.c0",
+      "merge_mode": "site_unique_bag",
+      "vars": [
+       "d"
+      ]
+     },
+     {
+      "atom_ids": [
+       "b0.a2",
+       "b0.a3"
+      ],
+      "bgp_id": "b0",
+      "id": "b0.c1",
+      "merge_mode": "site_unique_bag",
+      "vars": [
+       "d"
+      ]
+     }
+    ],
+    "evaluation_query": "PREFIX t: <urn:t:>\nSELECT (COUNT(*) AS ?n) WHERE { ?p1 t:variant <urn:V1> . ?p1 t:takes ?d . ?p2 t:variant <urn:V2> . ?p2 t:takes ?d . }"
+   },
+   "plan_sha256": "2e1f60cae7f501d64de95919b66caef95af5c49beec4075f31822d672dbab371",
+   "protocol": "hdn-components",
+   "query_sha256": "1e1057e3144d8535dfffe74a0174a00e8d1b8c3744ebbcc69ae799f3decb2122",
+   "tuple_pool": [
+    [
+     {
+      "type": "uri",
+      "value": "urn:d"
+     }
+    ]
+   ],
+   "version": 1
+  },
+  "B": {
+   "context": {
+    "catalog_sha256": "c5ed8d7e4c1069cdb7a07aa2f0e9725faee153f0b0c9e1fb2cb225cde41b40de",
+    "ontology_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "planner_version": "1",
+    "profile_sha256": "70311fcca6f892be4cbc0bd7ca55c022c40ed0c7cfa35e48f1ebb035e638b636"
+   },
+   "memberships": [
+    {
+     "column_indices": [
+      0
+     ],
+     "component_id": "b0.c1",
+     "multiplicity": "3",
+     "tuple_index": 0
+    }
+   ],
+   "plan": {
+    "algebra_version": "rdflib-7.6.0-hdn-1",
+    "bgps": [
+     {
+      "atoms": [
+       {
+        "id": "b0.a0",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "p1"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:takes"
+         },
+         {
+          "type": "var",
+          "value": "d"
+         }
+        ]
+       },
+       {
+        "id": "b0.a1",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "p1"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:variant"
+         },
+         {
+          "type": "uri",
+          "value": "urn:V1"
+         }
+        ]
+       },
+       {
+        "id": "b0.a2",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "p2"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:takes"
+         },
+         {
+          "type": "var",
+          "value": "d"
+         }
+        ]
+       },
+       {
+        "id": "b0.a3",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "p2"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:variant"
+         },
+         {
+          "type": "uri",
+          "value": "urn:V2"
+         }
+        ]
+       }
+      ],
+      "id": "b0",
+      "path": [
+       "p",
+       "p",
+       "p",
+       "p",
+       "p"
+      ]
+     }
+    ],
+    "components": [
+     {
+      "atom_ids": [
+       "b0.a0",
+       "b0.a1"
+      ],
+      "bgp_id": "b0",
+      "id": "b0.c0",
+      "merge_mode": "site_unique_bag",
+      "vars": [
+       "d"
+      ]
+     },
+     {
+      "atom_ids": [
+       "b0.a2",
+       "b0.a3"
+      ],
+      "bgp_id": "b0",
+      "id": "b0.c1",
+      "merge_mode": "site_unique_bag",
+      "vars": [
+       "d"
+      ]
+     }
+    ],
+    "evaluation_query": "PREFIX t: <urn:t:>\nSELECT (COUNT(*) AS ?n) WHERE { ?p1 t:variant <urn:V1> . ?p1 t:takes ?d . ?p2 t:variant <urn:V2> . ?p2 t:takes ?d . }"
+   },
+   "plan_sha256": "2e1f60cae7f501d64de95919b66caef95af5c49beec4075f31822d672dbab371",
+   "protocol": "hdn-components",
+   "query_sha256": "1e1057e3144d8535dfffe74a0174a00e8d1b8c3744ebbcc69ae799f3decb2122",
+   "tuple_pool": [
+    [
+     {
+      "type": "uri",
+      "value": "urn:d"
+     }
+    ]
+   ],
+   "version": 1
+  }
+ }
+}

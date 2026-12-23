@@ -1,0 +1,231 @@
+{
+ "catalog": {
+  "prologue": "PREFIX t: <urn:t:>\n",
+  "templates": [
+   {
+    "description": "patients and variants",
+    "key": "rows_variant_L1",
+    "level": 1,
+    "params": {},
+    "sparql": "SELECT ?x ?v ?d WHERE { ?x t:variant ?v . ?x t:takes ?d . }"
+   },
+   {
+    "description": "patients and age",
+    "key": "rows_age_L1",
+    "level": 1,
+    "params": {},
+    "sparql": "SELECT ?x ?a WHERE { ?x t:age ?a . }"
+   },
+   {
+    "description": "drug labels",
+    "key": "rows_label_L3",
+    "level": 3,
+    "params": {},
+    "sparql": "SELECT ?d ?l WHERE { ?d t:label ?l . }"
+   },
+   {
+    "description": "who takes what",
+    "key": "rows_takes_L1",
+    "level": 1,
+    "params": {},
+    "sparql": "SELECT ?x ?d WHERE { ?x t:takes ?d . }"
+   },
+   {
+    "description": "drugs with optional label",
+    "key": "optional_label_L3",
+    "level": 3,
+    "params": {},
+    "sparql": "SELECT ?d ?l WHERE { ?p t:takes ?d . OPTIONAL { ?d t:label ?l } }"
+   }
+  ],
+  "version": 1
+ },
+ "contributed": {
+  "A": true,
+  "B": true
+ },
+ "description": "three patients, one drug: ?d is exported once with multiplicity 3",
+ "expected": [
+  {
+   "count": 3,
+   "row": [
+    "<urn:d>"
+   ]
+  },
+  {
+   "count": 1,
+   "row": [
+    "<urn:e>"
+   ]
+  }
+ ],
+ "graphs": {
+  "A": "@prefix t: <urn:t:> . <urn:A:0> t:takes <urn:d> . <urn:A:1> t:takes <urn:d> . <urn:A:2> t:takes <urn:d> .",
+  "B": "@prefix t: <urn:t:> . <urn:B:1> t:takes <urn:e> ."
+ },
+ "note": "",
+ "profile": {
+  "local_positions": [
+   {
+    "index": 1,
+    "predicate": "*"
+   }
+  ],
+  "reference_predicates": [],
+  "site_prefixes": [],
+  "version": 1
+ },
+ "query": "PREFIX t: <urn:t:>\nSELECT ?d WHERE { ?p t:takes ?d }",
+ "responses": {
+  "A": {
+   "context": {
+    "catalog_sha256": "c5ed8d7e4c1069cdb7a07aa2f0e9725faee153f0b0c9e1fb2cb225cde41b40de",
+    "ontology_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "planner_version": "1",
+    "profile_sha256": "70311fcca6f892be4cbc0bd7ca55c022c40ed0c7cfa35e48f1ebb035e638b636"
+   },
+   "memberships": [
+    {
+     "column_indices": [
+      0
+     ],
+     "component_id": "b0.c0",
+     "multiplicity": "3",
+     "tuple_index": 0
+    }
+   ],
+   "plan": {
+    "algebra_version": "rdflib-7.6.0-hdn-1",
+    "bgps": [
+     {
+      "atoms": [
+       {
+        "id": "b0.a0",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "p"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:takes"
+         },
+         {
+          "type": "var",
+          "value": "d"
+         }
+        ]
+       }
+      ],
+      "id": "b0",
+      "path": [
+       "p",
+       "p"
+      ]
+     }
+    ],
+    "components": [
+     {
+      "atom_ids": [
+       "b0.a0"
+      ],
+      "bgp_id": "b0",
+      "id": "b0.c0",
+      "merge_mode": "site_unique_bag",
+      "vars": [
+       "d"
+      ]
+     }
+    ],
+    "evaluation_query": "PREFIX t: <urn:t:>\nSELECT ?d WHERE { ?p t:takes ?d }"
+   },
+   "plan_sha256": "a42515f38ce9e6e9f23062ad720789d21711b04f58c25a391e46938df5eb10af",
+   "protocol": "hdn-components",
+   "query_sha256": "69cf7ce7dc08bcd7956bd607adb21c005488ca4666dcf08279aec4d2ab8fc524",
+   "tuple_pool": [
+    [
+     {
+      "type": "uri",
+      "value": "urn:d"
+     }
+    ]
+   ],
+   "version": 1
+  },
+  "B": {
+   "context": {
+    "catalog_sha256": "c5ed8d7e4c1069cdb7a07aa2f0e9725faee153f0b0c9e1fb2cb225cde41b40de",
+    "ontology_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "planner_version": "1",
+    "profile_sha256": "70311fcca6f892be4cbc0bd7ca55c022c40ed0c7cfa35e48f1ebb035e638b636"
+   },
+   "memberships": [
+    {
+     "column_indices": [
+      0
+     ],
+     "component_id": "b0.c0",
+     "multiplicity": "1",
+     "tuple_index": 0
+    }
+   ],
+   "plan": {
+    "algebra_version": "rdflib-7.6.0-hdn-1",
+    "bgps": [
+     {
+      "atoms": [
+       {
+        "id": "b0.a0",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "p"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:takes"
+         },
+         {
+          "type": "var",
+          "value": "d"
+         }
+        ]
+       }
+      ],
+      "id": "b0",
+      "path": [
+       "p",
+       "p"
+      ]
+     }
+    ],
+    "components": [
+     {
+      "atom_ids": [
+       "b0.a0"
+      ],
+      "bgp_id": "b0",
+      "id": "b0.c0",
+      "merge_mode": "site_unique_bag",
+      "vars": [
+       "d"
+      ]
+     }
+    ],
+    "evaluation_query": "PREFIX t: <urn:t:>\nSELECT ?d WHERE { ?p t:takes ?d }"
+   },
+   "plan_sha256": "a42515f38ce9e6e9f23062ad720789d21711b04f58c25a391e46938df5eb10af",
+   "protocol": "hdn-components",
+   "query_sha256": "69cf7ce7dc08bcd7956bd607adb21c005488ca4666dcf08279aec4d2ab8fc524",
+   "tuple_pool": [
+    [
+     {
+      "type": "uri",
+      "value": "urn:e"
+     }
+    ]
+   ],
+   "version": 1
+  }
+ }
+}

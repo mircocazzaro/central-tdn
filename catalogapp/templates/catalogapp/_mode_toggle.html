@@ -1,0 +1,13 @@
+{# Choose, for this run, the v1 protocol or the legacy path. ``prefix`` makes the ids unique. #}
+<fieldset class="mb-3 small mode-toggle">
+  <legend class="fs-6 mb-1">Execution path</legend>
+  <div class="form-check form-check-inline">
+    <input class="form-check-input" type="radio" name="mode" id="{{ prefix }}-mode-v1" value="v1"{% if default_mode == 'v1' %} checked{% endif %}>
+    <label class="form-check-label" for="{{ prefix }}-mode-v1">v1 (components)</label>
+  </div>
+  <div class="form-check form-check-inline">
+    <input class="form-check-input" type="radio" name="mode" id="{{ prefix }}-mode-legacy" value="legacy"{% if default_mode != 'v1' %} checked{% endif %}>
+    <label class="form-check-label" for="{{ prefix }}-mode-legacy">legacy</label>
+  </div>
+  <div class="form-text">v1 sends the whole query, rebuilds the result here and shows the query plan; endpoints that still answer in the historic format are not used. Legacy keeps the previous behaviour.</div>
+</fieldset>

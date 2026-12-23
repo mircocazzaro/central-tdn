@@ -15,7 +15,9 @@ from rdflib.namespace import RDF
 
 from .forms import DISEASE_CHOICES, QUESTION_CHOICES
 from .queries import PREFIXES_FOR_BUILDER
-from .rewriting import ir, mediator, minicon, service
+from . import explain_views
+from .rewriting import admission, ir, mediator, minicon, service
+from .v1 import run_v1
 
 MAX_QUERY_CHARS = 20000
 
@@ -28,6 +30,7 @@ def compose_page(request):
         "n_templates": len(templates),
         "n_derived": sum(t.derived for t in templates),
         "prologue": PREFIXES_FOR_BUILDER,
+        **explain_views.mode_context(),
     })
 
 
@@ -94,13 +97,16 @@ def compose_vocabulary(request):
     })
 
 
-def _sparql(request):
+def _body(request):
     try:
         body = json.loads(request.body.decode("utf-8"))
-        sparql = str(body.get("sparql", ""))
-    except (UnicodeDecodeError, ValueError, AttributeError):
-        sparql = ""
-    return sparql[:MAX_QUERY_CHARS + 1]
+        return body if isinstance(body, dict) else {}
+    except (UnicodeDecodeError, ValueError):
+        return {}
+
+
+def _sparql(request):
+    return str(_body(request).get("sparql", ""))[:MAX_QUERY_CHARS + 1]
 
 
 def _planned(request):
@@ -130,9 +136,42 @@ def compose_plan(request):
     return JsonResponse({"plan": service.describe(p)})
 
 
+def _compose_run_v1(request):
+    """v1: the whole query goes to the endpoints, which plan it and answer with components.
+
+    Central keeps its own rewriting check as a preview: a query that no catalog
+    query can answer would only come back empty, so it is refused here with the
+    reasons. A query outside the rewriting fragment can still be an exact
+    instance of a catalog query, which the endpoints accept, so it is sent.
+    """
+    release, templates = service.published_templates()
+    if release is None:
+        return JsonResponse({"error": "No catalog has been published yet: publish it from "
+                                      "the Endpoints page first."}, status=409)
+    sparql = _sparql(request)
+    if not sparql.strip() or len(sparql) > MAX_QUERY_CHARS:
+        return JsonResponse({"error": "Write a query first."}, status=400)
+    level, note = None, ""
+    try:
+        p, _ = service.plan(sparql, templates)
+        level = admission.plan_level(p)
+    except ir.Unsupported as exc:
+        note = (f"Outside the rewriting fragment ({exc}): the endpoints accept it only as an "
+                "exact instance of a catalog query.")
+    except minicon.NoRewriting as exc:
+        return JsonResponse({"error": "The catalog cannot answer this query.",
+                             "reasons": exc.reasons}, status=422)
+    run = run_v1(sparql)
+    result_html, explain_html = explain_views.render_run(request, run)
+    return JsonResponse({"mode": "v1", "level": level, "note": note, "error": run.error,
+                         "result_html": result_html, "explain_html": explain_html})
+
+
 @login_required
 @require_POST
 def compose_run(request):
+    if explain_views.requested_mode(_body(request).get("mode")) == "v1":
+        return _compose_run_v1(request)
     p, err = _planned(request)
     if err:
         return err

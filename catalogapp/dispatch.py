@@ -1,8 +1,10 @@
 """Fan-out of a query to every registered endpoint, in parallel."""
 import logging
 import os
+import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 
 import requests
 
@@ -18,19 +20,52 @@ ENDPOINT_TIMEOUT = int(os.getenv('HDN_ENDPOINT_TIMEOUT', '240'))
 MAX_WORKERS = 16
 
 
-def _post(ep, fields, accept):
-    url = ep.url.rstrip('/') + '/sparql-protected/'
-    resp = requests.post(
-        url,
-        data=urllib.parse.urlencode(fields, quote_via=urllib.parse.quote, safe=''),
-        headers={
-            'Accept': accept,
-            'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
-        },
-        timeout=ENDPOINT_TIMEOUT,
-    )
-    resp.raise_for_status()
-    return resp.json()
+@dataclass
+class Reply:
+    """What one endpoint did with a request: its JSON answer or the reason it has none."""
+    endpoint: object
+    data: object = None
+    error: str = ''            # exception type name when there is no JSON answer
+    elapsed_ms: int = 0
+    http_status: int = 0
+
+
+def _post_timed(ep, fields, accept):
+    t0 = time.monotonic()
+    reply = Reply(ep)
+    try:
+        url = ep.url.rstrip('/') + '/sparql-protected/'
+        resp = requests.post(
+            url,
+            data=urllib.parse.urlencode(fields, quote_via=urllib.parse.quote, safe=''),
+            headers={
+                'Accept': accept,
+                'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
+            },
+            timeout=ENDPOINT_TIMEOUT,
+        )
+        reply.http_status = resp.status_code
+        resp.raise_for_status()
+        reply.data = resp.json()
+    except (requests.RequestException, ValueError) as exc:
+        reply.error = type(exc).__name__
+        log.warning("endpoint %s (%s) failed: %s", ep.name, ep.url, reply.error)
+    reply.elapsed_ms = int((time.monotonic() - t0) * 1000)
+    return reply
+
+
+def dispatch_detailed(fields, accept='application/sparql-results+json'):
+    """POST ``fields`` to all endpoints concurrently; one ``Reply`` per endpoint, in table order.
+
+    Unlike ``dispatch`` it keeps the elapsed time and the failure reason of each
+    endpoint, which the query-plan inspector shows.
+    """
+    endpoints = list(Endpoint.objects.all())
+    if not endpoints:
+        return []
+    with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(endpoints))) as pool:
+        futures = [pool.submit(_post_timed, ep, fields, accept) for ep in endpoints]
+        return [f.result() for f in futures]
 
 
 def dispatch(fields, accept='application/sparql-results+json'):
@@ -40,18 +75,12 @@ def dispatch(fields, accept='application/sparql-results+json'):
     JSON, and the list of endpoints that did not (timeout, connection or HTTP
     error, non-JSON body). Order follows the endpoint table.
     """
-    endpoints = list(Endpoint.objects.all())
-    if not endpoints:
-        return [], []
     answered, failed = [], []
-    with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(endpoints))) as pool:
-        futures = [(ep, pool.submit(_post, ep, fields, accept)) for ep in endpoints]
-        for ep, fut in futures:
-            try:
-                answered.append((ep, fut.result()))
-            except (requests.RequestException, ValueError) as exc:
-                log.warning("endpoint %s (%s) failed: %s", ep.name, ep.url, type(exc).__name__)
-                failed.append(ep)
+    for reply in dispatch_detailed(fields, accept):
+        if reply.error:
+            failed.append(reply.endpoint)
+        else:
+            answered.append((reply.endpoint, reply.data))
     return answered, failed
 
 

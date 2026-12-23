@@ -1,0 +1,243 @@
+{
+ "catalog": {
+  "prologue": "PREFIX t: <urn:t:>\n",
+  "templates": [
+   {
+    "description": "patients and variants",
+    "key": "rows_variant_L1",
+    "level": 1,
+    "params": {},
+    "sparql": "SELECT ?x ?v ?d WHERE { ?x t:variant ?v . ?x t:takes ?d . }"
+   },
+   {
+    "description": "patients and age",
+    "key": "rows_age_L1",
+    "level": 1,
+    "params": {},
+    "sparql": "SELECT ?x ?a WHERE { ?x t:age ?a . }"
+   },
+   {
+    "description": "drug labels",
+    "key": "rows_label_L3",
+    "level": 3,
+    "params": {},
+    "sparql": "SELECT ?d ?l WHERE { ?d t:label ?l . }"
+   },
+   {
+    "description": "who takes what",
+    "key": "rows_takes_L1",
+    "level": 1,
+    "params": {},
+    "sparql": "SELECT ?x ?d WHERE { ?x t:takes ?d . }"
+   },
+   {
+    "description": "drugs with optional label",
+    "key": "optional_label_L3",
+    "level": 3,
+    "params": {},
+    "sparql": "SELECT ?d ?l WHERE { ?p t:takes ?d . OPTIONAL { ?d t:label ?l } }"
+   }
+  ],
+  "version": 1
+ },
+ "contributed": {
+  "A": true,
+  "B": false
+ },
+ "description": "B refuses (its level is 0, the mother is L1): empty contribution, same plan",
+ "expected": [
+  {
+   "count": 1,
+   "row": [
+    "<urn:site:A:p17>",
+    "<urn:riluzole>"
+   ]
+  },
+  {
+   "count": 1,
+   "row": [
+    "<urn:site:A:p18>",
+    "<urn:edaravone>"
+   ]
+  }
+ ],
+ "graphs": {
+  "A": "\n@prefix t: <urn:t:> .\n<urn:site:A:p17> t:variant <urn:C9orf72> ; t:takes <urn:riluzole> ; t:age 50 .\n<urn:site:A:p18> t:variant <urn:TARDBP> ; t:takes <urn:edaravone> ; t:age 60 .\n",
+  "B": "\n@prefix t: <urn:t:> .\n<urn:site:B:p5> t:variant <urn:SOD1> ; t:takes <urn:riluzole> ; t:age 70 .\n"
+ },
+ "note": "the oracle on the union is not the expected result: B does not contribute",
+ "profile": {
+  "local_positions": [
+   {
+    "index": 1,
+    "predicate": "*"
+   }
+  ],
+  "reference_predicates": [],
+  "site_prefixes": [],
+  "version": 1
+ },
+ "query": "PREFIX t: <urn:t:>\nSELECT ?x ?d WHERE { ?x t:takes ?d . }",
+ "responses": {
+  "A": {
+   "context": {
+    "catalog_sha256": "c5ed8d7e4c1069cdb7a07aa2f0e9725faee153f0b0c9e1fb2cb225cde41b40de",
+    "ontology_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "planner_version": "1",
+    "profile_sha256": "70311fcca6f892be4cbc0bd7ca55c022c40ed0c7cfa35e48f1ebb035e638b636"
+   },
+   "memberships": [
+    {
+     "column_indices": [
+      0,
+      1
+     ],
+     "component_id": "b0.c0",
+     "multiplicity": "1",
+     "tuple_index": 0
+    },
+    {
+     "column_indices": [
+      0,
+      1
+     ],
+     "component_id": "b0.c0",
+     "multiplicity": "1",
+     "tuple_index": 1
+    }
+   ],
+   "plan": {
+    "algebra_version": "rdflib-7.6.0-hdn-1",
+    "bgps": [
+     {
+      "atoms": [
+       {
+        "id": "b0.a0",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "x"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:takes"
+         },
+         {
+          "type": "var",
+          "value": "d"
+         }
+        ]
+       }
+      ],
+      "id": "b0",
+      "path": [
+       "p",
+       "p"
+      ]
+     }
+    ],
+    "components": [
+     {
+      "atom_ids": [
+       "b0.a0"
+      ],
+      "bgp_id": "b0",
+      "id": "b0.c0",
+      "merge_mode": "site_unique_bag",
+      "vars": [
+       "x",
+       "d"
+      ]
+     }
+    ],
+    "evaluation_query": "PREFIX t: <urn:t:>\nSELECT ?x ?d WHERE { ?x t:takes ?d . }"
+   },
+   "plan_sha256": "1e607e0e9adc75b7d23f8a6888b2959fb1bae05c94ec09625c936e1d4dbffb46",
+   "protocol": "hdn-components",
+   "query_sha256": "80e94ccbfd1a54d53a59ef24db073d19834d664f3c547669b6ce4dadd9a1931b",
+   "tuple_pool": [
+    [
+     {
+      "type": "uri",
+      "value": "urn:site:A:p17"
+     },
+     {
+      "type": "uri",
+      "value": "urn:riluzole"
+     }
+    ],
+    [
+     {
+      "type": "uri",
+      "value": "urn:site:A:p18"
+     },
+     {
+      "type": "uri",
+      "value": "urn:edaravone"
+     }
+    ]
+   ],
+   "version": 1
+  },
+  "B": {
+   "context": {
+    "catalog_sha256": "c5ed8d7e4c1069cdb7a07aa2f0e9725faee153f0b0c9e1fb2cb225cde41b40de",
+    "ontology_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "planner_version": "1",
+    "profile_sha256": "70311fcca6f892be4cbc0bd7ca55c022c40ed0c7cfa35e48f1ebb035e638b636"
+   },
+   "memberships": [],
+   "plan": {
+    "algebra_version": "rdflib-7.6.0-hdn-1",
+    "bgps": [
+     {
+      "atoms": [
+       {
+        "id": "b0.a0",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "x"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:takes"
+         },
+         {
+          "type": "var",
+          "value": "d"
+         }
+        ]
+       }
+      ],
+      "id": "b0",
+      "path": [
+       "p",
+       "p"
+      ]
+     }
+    ],
+    "components": [
+     {
+      "atom_ids": [
+       "b0.a0"
+      ],
+      "bgp_id": "b0",
+      "id": "b0.c0",
+      "merge_mode": "site_unique_bag",
+      "vars": [
+       "x",
+       "d"
+      ]
+     }
+    ],
+    "evaluation_query": "PREFIX t: <urn:t:>\nSELECT ?x ?d WHERE { ?x t:takes ?d . }"
+   },
+   "plan_sha256": "1e607e0e9adc75b7d23f8a6888b2959fb1bae05c94ec09625c936e1d4dbffb46",
+   "protocol": "hdn-components",
+   "query_sha256": "80e94ccbfd1a54d53a59ef24db073d19834d664f3c547669b6ce4dadd9a1931b",
+   "tuple_pool": [],
+   "version": 1
+  }
+ }
+}

@@ -1,0 +1,321 @@
+{
+ "catalog": {
+  "prologue": "PREFIX t: <urn:t:>\n",
+  "templates": [
+   {
+    "description": "patients and variants",
+    "key": "rows_variant_L1",
+    "level": 1,
+    "params": {},
+    "sparql": "SELECT ?x ?v ?d WHERE { ?x t:variant ?v . ?x t:takes ?d . }"
+   },
+   {
+    "description": "patients and age",
+    "key": "rows_age_L1",
+    "level": 1,
+    "params": {},
+    "sparql": "SELECT ?x ?a WHERE { ?x t:age ?a . }"
+   },
+   {
+    "description": "drug labels",
+    "key": "rows_label_L3",
+    "level": 3,
+    "params": {},
+    "sparql": "SELECT ?d ?l WHERE { ?d t:label ?l . }"
+   },
+   {
+    "description": "who takes what",
+    "key": "rows_takes_L1",
+    "level": 1,
+    "params": {},
+    "sparql": "SELECT ?x ?d WHERE { ?x t:takes ?d . }"
+   },
+   {
+    "description": "drugs with optional label",
+    "key": "optional_label_L3",
+    "level": 3,
+    "params": {},
+    "sparql": "SELECT ?d ?l WHERE { ?p t:takes ?d . OPTIONAL { ?d t:label ?l } }"
+   }
+  ],
+  "version": 1
+ },
+ "contributed": {
+  "A": true,
+  "B": true
+ },
+ "description": "OPTIONAL: the label is found only at A, the patient only at B",
+ "expected": [
+  {
+   "count": 1,
+   "row": [
+    "<urn:d:riluzole>",
+    "\"Riluzole\""
+   ]
+  }
+ ],
+ "graphs": {
+  "A": "@prefix t: <urn:t:> . <urn:d:riluzole> t:label \"Riluzole\" . <urn:A:1> t:variant <urn:V> .",
+  "B": "@prefix t: <urn:t:> . <urn:B:1> t:takes <urn:d:riluzole> ."
+ },
+ "note": "",
+ "profile": {
+  "local_positions": [
+   {
+    "index": 1,
+    "predicate": "urn:t:takes"
+   },
+   {
+    "index": 1,
+    "predicate": "urn:t:variant"
+   },
+   {
+    "index": 1,
+    "predicate": "urn:t:age"
+   }
+  ],
+  "reference_predicates": [
+   "urn:t:label"
+  ],
+  "site_prefixes": [],
+  "version": 1
+ },
+ "query": "PREFIX t: <urn:t:>\nSELECT ?d ?l WHERE { ?p t:takes ?d . OPTIONAL { ?d t:label ?l } }",
+ "responses": {
+  "A": {
+   "context": {
+    "catalog_sha256": "c5ed8d7e4c1069cdb7a07aa2f0e9725faee153f0b0c9e1fb2cb225cde41b40de",
+    "ontology_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "planner_version": "1",
+    "profile_sha256": "1d408eef42cd542f77a527e5d97efc67c6eadf0f8f3857e2c89d3f9992e89004"
+   },
+   "memberships": [
+    {
+     "column_indices": [
+      0,
+      1
+     ],
+     "component_id": "b1.c0",
+     "multiplicity": "1",
+     "tuple_index": 0
+    }
+   ],
+   "plan": {
+    "algebra_version": "rdflib-7.6.0-hdn-1",
+    "bgps": [
+     {
+      "atoms": [
+       {
+        "id": "b0.a0",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "p"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:takes"
+         },
+         {
+          "type": "var",
+          "value": "d"
+         }
+        ]
+       }
+      ],
+      "id": "b0",
+      "path": [
+       "p",
+       "p",
+       "p1"
+      ]
+     },
+     {
+      "atoms": [
+       {
+        "id": "b1.a0",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "d"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:label"
+         },
+         {
+          "type": "var",
+          "value": "l"
+         }
+        ]
+       }
+      ],
+      "id": "b1",
+      "path": [
+       "p",
+       "p",
+       "p2"
+      ]
+     }
+    ],
+    "components": [
+     {
+      "atom_ids": [
+       "b0.a0"
+      ],
+      "bgp_id": "b0",
+      "id": "b0.c0",
+      "merge_mode": "site_unique_bag",
+      "vars": [
+       "d"
+      ]
+     },
+     {
+      "atom_ids": [
+       "b1.a0"
+      ],
+      "bgp_id": "b1",
+      "id": "b1.c0",
+      "merge_mode": "global_witness_set",
+      "vars": [
+       "d",
+       "l"
+      ]
+     }
+    ],
+    "evaluation_query": "PREFIX t: <urn:t:>\nSELECT ?d ?l WHERE { ?p t:takes ?d . OPTIONAL { ?d t:label ?l } }"
+   },
+   "plan_sha256": "fea6819af4368897a337b759a6baa8019d43d3ef8fd19b8676ce5fb66685db0e",
+   "protocol": "hdn-components",
+   "query_sha256": "0b6c8f20276f9c3510f0156683148f3aadec1f77305b2b4846512ee896deef78",
+   "tuple_pool": [
+    [
+     {
+      "type": "uri",
+      "value": "urn:d:riluzole"
+     },
+     {
+      "type": "literal",
+      "value": "Riluzole"
+     }
+    ]
+   ],
+   "version": 1
+  },
+  "B": {
+   "context": {
+    "catalog_sha256": "c5ed8d7e4c1069cdb7a07aa2f0e9725faee153f0b0c9e1fb2cb225cde41b40de",
+    "ontology_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "planner_version": "1",
+    "profile_sha256": "1d408eef42cd542f77a527e5d97efc67c6eadf0f8f3857e2c89d3f9992e89004"
+   },
+   "memberships": [
+    {
+     "column_indices": [
+      0
+     ],
+     "component_id": "b0.c0",
+     "multiplicity": "1",
+     "tuple_index": 0
+    }
+   ],
+   "plan": {
+    "algebra_version": "rdflib-7.6.0-hdn-1",
+    "bgps": [
+     {
+      "atoms": [
+       {
+        "id": "b0.a0",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "p"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:takes"
+         },
+         {
+          "type": "var",
+          "value": "d"
+         }
+        ]
+       }
+      ],
+      "id": "b0",
+      "path": [
+       "p",
+       "p",
+       "p1"
+      ]
+     },
+     {
+      "atoms": [
+       {
+        "id": "b1.a0",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "d"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:label"
+         },
+         {
+          "type": "var",
+          "value": "l"
+         }
+        ]
+       }
+      ],
+      "id": "b1",
+      "path": [
+       "p",
+       "p",
+       "p2"
+      ]
+     }
+    ],
+    "components": [
+     {
+      "atom_ids": [
+       "b0.a0"
+      ],
+      "bgp_id": "b0",
+      "id": "b0.c0",
+      "merge_mode": "site_unique_bag",
+      "vars": [
+       "d"
+      ]
+     },
+     {
+      "atom_ids": [
+       "b1.a0"
+      ],
+      "bgp_id": "b1",
+      "id": "b1.c0",
+      "merge_mode": "global_witness_set",
+      "vars": [
+       "d",
+       "l"
+      ]
+     }
+    ],
+    "evaluation_query": "PREFIX t: <urn:t:>\nSELECT ?d ?l WHERE { ?p t:takes ?d . OPTIONAL { ?d t:label ?l } }"
+   },
+   "plan_sha256": "fea6819af4368897a337b759a6baa8019d43d3ef8fd19b8676ce5fb66685db0e",
+   "protocol": "hdn-components",
+   "query_sha256": "0b6c8f20276f9c3510f0156683148f3aadec1f77305b2b4846512ee896deef78",
+   "tuple_pool": [
+    [
+     {
+      "type": "uri",
+      "value": "urn:d:riluzole"
+     }
+    ]
+   ],
+   "version": 1
+  }
+ }
+}

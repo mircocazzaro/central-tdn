@@ -1,0 +1,28 @@
+{# Result of a query run through the v1 protocol: coverage, global result, per-endpoint views #}
+<div class="v1-result">
+  <div class="alert {% if ex.left_out %}alert-warning{% else %}alert-light{% endif %} py-2" id="coverage">
+    <strong>{{ ex.used|length }}/{{ ex.endpoints|length }}</strong> endpoints used
+    <span class="badge bg-primary">protocol v1</span>
+    {% if ex.used %}: {{ ex.used|join:", " }}{% endif %}
+    {% for l in ex.left_out %}
+      <div class="small">Left out: <strong>{{ l.name }}</strong>, {{ l.why }}</div>
+    {% endfor %}
+    {% for c in ex.caveats %}<div class="small">⚠ {{ c }}</div>{% endfor %}
+  </div>
+  {% if ex.error %}<div class="alert alert-danger py-2">{{ ex.error }}</div>{% endif %}
+  {% if res %}
+    <h6>Result over the federation <small class="text-muted">({{ res.total_rows }} row{{ res.total_rows|pluralize }})</small></h6>
+    {% include 'catalogapp/_v1_table.html' %}
+    {% if locals %}
+      <details class="mt-2 small">
+        <summary>Result of each endpoint on its own contribution</summary>
+        <p class="text-muted mb-1">Computed by running the same plan on that endpoint's components only; it is not what the endpoint would answer alone for a query that needs other sites.</p>
+        {% for l in locals %}
+          <div class="mb-2"><strong>{{ l.name }}</strong> ({{ l.res.total_rows }} row{{ l.res.total_rows|pluralize }})
+            {% include 'catalogapp/_v1_table.html' with res=l.res %}
+          </div>
+        {% endfor %}
+      </details>
+    {% endif %}
+  {% endif %}
+</div>

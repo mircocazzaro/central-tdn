@@ -167,6 +167,25 @@ Central waits up to 240 s for each endpoint (`HDN_ENDPOINT_TIMEOUT`), in
 parallel. Galois endpoints first refill their tables from an LLM and can take
 that long.
 
+## Execution paths: legacy and v1 (hdn-components)
+
+Every catalog query, analytics and Compose run offers two paths, chosen per run in the form (the last choice is remembered; `HDN_DEFAULT_EXECUTION` sets the initial one):
+
+| Path | What Central sends | What it does with the answers |
+|---|---|---|
+| **legacy** | The catalog query instance (Compose: one catalog query per view) | Shows the answers per endpoint; Compose joins them per endpoint, never across endpoints |
+| **v1** | The whole *mother* query, once | Endpoints answer with the solutions of the components they planned; Central merges them, rebuilds each pattern by joining its components (also across endpoints) and evaluates the rest of the query (FILTER, BIND, OPTIONAL, sub-queries, aggregates, DISTINCT, ORDER BY, LIMIT) |
+
+The contract is `HDN_protocollo_componenti_v1.md`; `catalogapp/hdn_components.py` is the shared module (identical to the endpoint's copy, a test checks it when the two repositories sit side by side) and `catalogapp/v1/` the Central side.
+
+With **v1** an endpoint is used only if its answer is a valid v1 answer with the same context and plan as the others. The others are left out and the page says why: `legacy-format` (the endpoint still answers in the historic format), `invalid`, `no-plan` (it cannot plan the query), `context-mismatch` / `plan-mismatch` (other catalog, ontology, profile or plan), `unreachable`. When endpoints disagree the group most agree on is the reference. With OPTIONAL or MINUS a missing endpoint can change rows already produced, and the page warns about it. Nothing is truncated: past `HDN_V1_MAX_JOIN_ROWS` or `HDN_V1_MAX_EXPANDED_ROWS` the run stops with an error.
+
+Analytics under v1 are derived from the rebuilt result of their catalog query: the age distribution is the global one, the KL divergence is given for each endpoint (its own contribution) and for the whole federation. "Train a model" still uses the legacy path.
+
+### Query plan (inspector)
+
+Under every v1 result, and on its own page (**Query plan** in the navigation bar, any SPARQL query), Central shows the plan as a DBMS would with `EXPLAIN ANALYZE`: the endpoints and their status and timings, the context and plan digests, the operators of the query's algebra, and under every BGP its components with the atoms, the merge mode, the rows each endpoint contributed, the merged size, the joins that rebuild it (with cardinalities) and the timings. The same data is available as JSON ("Download plan"). The protocol has no plan-only mode, so the endpoints do execute the components.
+
 ## Composing your own query (query rewriting)
 
 **Compose a query** in the navbar lets users build a query visually or write

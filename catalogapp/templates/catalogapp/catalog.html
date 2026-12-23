@@ -51,6 +51,7 @@
         <h5 id="query-description" class="mb-3"></h5>
         <form id="query-form">
           <div id="form-fields"></div>
+          {% include 'catalogapp/_mode_toggle.html' with prefix='query' %}
           <button type="submit"
                   class="btn btn-primary animate__animated animate__pulse animate__infinite">
             🚀 Run
@@ -65,6 +66,7 @@
         <h5 id="analytics-description" class="mb-3"></h5>
         <form id="analytics-form">
           <div id="analytics-fields"></div>
+          {% include 'catalogapp/_mode_toggle.html' with prefix='analytics' %}
           <button type="submit" class="btn btn-secondary">
             📊 Show Histogram
           </button>
@@ -162,6 +164,21 @@
         }
       });
       
+      // Execution path (v1 or legacy): the last one used is preselected, each run can change it.
+      const savedMode = localStorage.getItem('hdnMode');
+      if (savedMode === 'v1' || savedMode === 'legacy') {
+        $('input[name=mode][value=' + savedMode + ']').prop('checked', true);
+      }
+      $(document).on('change', 'input[name=mode]', function () {
+        localStorage.setItem('hdnMode', this.value);
+        $('input[name=mode][value=' + this.value + ']').prop('checked', true);
+      });
+
+      // Query plan of a v1 run, shown under the result
+      function appendExplain(json) {
+        if (json.explain_html) $('#results-container').append(json.explain_html).show();
+      }
+
       // GLOBALS
       // [code, label] pairs from forms.DISEASE_CHOICES
       const diseasesMap = JSON.parse(document.getElementById('diseaseChoices').textContent);
@@ -499,7 +516,14 @@
         $('#analytics-chart').hide();
         $('#analytics-contributors').hide();
         const $out = $('#results-container').empty().show();
-      
+
+        // v1 without a result: say why and show the plan
+        if (json.mode === 'v1' && !(json.results || []).length) {
+          $out.append(`<div class="alert alert-warning py-2">${esc(json.error || 'No data.')}</div>`);
+          appendExplain(json);
+          return;
+        }
+
         // 2) KL-Divergence branch
         // 2) KL-Divergence branch (endpoint-computed)
         if (Array.isArray(json.results) &&
@@ -532,6 +556,7 @@
           (json.responders || []).map(r => r.name || r),
           json.failed || []
           );
+          appendExplain(json);
 
           return;  // skip the fallback histogram
           }
@@ -579,6 +604,7 @@
 
         $('.chart-container').show();
         $('#analytics-chart').show();
+        appendExplain(json);
       
         // show endpoint logos
         const $ctr = $('#analytics-contributors').empty().show();

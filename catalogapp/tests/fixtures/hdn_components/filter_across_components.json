@@ -1,0 +1,318 @@
+{
+ "catalog": {
+  "prologue": "PREFIX t: <urn:t:>\n",
+  "templates": [
+   {
+    "description": "patients and variants",
+    "key": "rows_variant_L1",
+    "level": 1,
+    "params": {},
+    "sparql": "SELECT ?x ?v ?d WHERE { ?x t:variant ?v . ?x t:takes ?d . }"
+   },
+   {
+    "description": "patients and age",
+    "key": "rows_age_L1",
+    "level": 1,
+    "params": {},
+    "sparql": "SELECT ?x ?a WHERE { ?x t:age ?a . }"
+   },
+   {
+    "description": "drug labels",
+    "key": "rows_label_L3",
+    "level": 3,
+    "params": {},
+    "sparql": "SELECT ?d ?l WHERE { ?d t:label ?l . }"
+   },
+   {
+    "description": "who takes what",
+    "key": "rows_takes_L1",
+    "level": 1,
+    "params": {},
+    "sparql": "SELECT ?x ?d WHERE { ?x t:takes ?d . }"
+   },
+   {
+    "description": "drugs with optional label",
+    "key": "optional_label_L3",
+    "level": 3,
+    "params": {},
+    "sparql": "SELECT ?d ?l WHERE { ?p t:takes ?d . OPTIONAL { ?d t:label ?l } }"
+   }
+  ],
+  "version": 1
+ },
+ "contributed": {
+  "A": true,
+  "B": true
+ },
+ "description": "FILTER between components of different sites",
+ "expected": [
+  {
+   "count": 1,
+   "row": [
+    "<urn:A:1>",
+    "<urn:B:1>"
+   ]
+  }
+ ],
+ "graphs": {
+  "A": "@prefix t: <urn:t:> . <urn:A:1> t:age 60 .",
+  "B": "@prefix t: <urn:t:> . <urn:B:1> t:age 70 ."
+ },
+ "note": "",
+ "profile": {
+  "local_positions": [
+   {
+    "index": 1,
+    "predicate": "*"
+   }
+  ],
+  "reference_predicates": [],
+  "site_prefixes": [],
+  "version": 1
+ },
+ "query": "PREFIX t: <urn:t:>\nSELECT ?x ?y WHERE { ?x t:age ?a . ?y t:age ?b . FILTER(?a < ?b) }",
+ "responses": {
+  "A": {
+   "context": {
+    "catalog_sha256": "c5ed8d7e4c1069cdb7a07aa2f0e9725faee153f0b0c9e1fb2cb225cde41b40de",
+    "ontology_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "planner_version": "1",
+    "profile_sha256": "70311fcca6f892be4cbc0bd7ca55c022c40ed0c7cfa35e48f1ebb035e638b636"
+   },
+   "memberships": [
+    {
+     "column_indices": [
+      0,
+      1
+     ],
+     "component_id": "b0.c0",
+     "multiplicity": "1",
+     "tuple_index": 0
+    },
+    {
+     "column_indices": [
+      0,
+      1
+     ],
+     "component_id": "b0.c1",
+     "multiplicity": "1",
+     "tuple_index": 0
+    }
+   ],
+   "plan": {
+    "algebra_version": "rdflib-7.6.0-hdn-1",
+    "bgps": [
+     {
+      "atoms": [
+       {
+        "id": "b0.a0",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "x"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:age"
+         },
+         {
+          "type": "var",
+          "value": "a"
+         }
+        ]
+       },
+       {
+        "id": "b0.a1",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "y"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:age"
+         },
+         {
+          "type": "var",
+          "value": "b"
+         }
+        ]
+       }
+      ],
+      "id": "b0",
+      "path": [
+       "p",
+       "p",
+       "p"
+      ]
+     }
+    ],
+    "components": [
+     {
+      "atom_ids": [
+       "b0.a0"
+      ],
+      "bgp_id": "b0",
+      "id": "b0.c0",
+      "merge_mode": "site_unique_bag",
+      "vars": [
+       "x",
+       "a"
+      ]
+     },
+     {
+      "atom_ids": [
+       "b0.a1"
+      ],
+      "bgp_id": "b0",
+      "id": "b0.c1",
+      "merge_mode": "site_unique_bag",
+      "vars": [
+       "y",
+       "b"
+      ]
+     }
+    ],
+    "evaluation_query": "PREFIX t: <urn:t:>\nSELECT ?x ?y WHERE { ?x t:age ?a . ?y t:age ?b . FILTER(?a < ?b) }"
+   },
+   "plan_sha256": "85e05b1ad9792d50768466b1b82e41a99b37558df5e8ec229ae8296c1450e8e2",
+   "protocol": "hdn-components",
+   "query_sha256": "8584568ccede1337c2ae13a0fcc6c77d1f654a679db5036d838b8dc71f7cca30",
+   "tuple_pool": [
+    [
+     {
+      "type": "uri",
+      "value": "urn:A:1"
+     },
+     {
+      "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+      "type": "literal",
+      "value": "60"
+     }
+    ]
+   ],
+   "version": 1
+  },
+  "B": {
+   "context": {
+    "catalog_sha256": "c5ed8d7e4c1069cdb7a07aa2f0e9725faee153f0b0c9e1fb2cb225cde41b40de",
+    "ontology_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "planner_version": "1",
+    "profile_sha256": "70311fcca6f892be4cbc0bd7ca55c022c40ed0c7cfa35e48f1ebb035e638b636"
+   },
+   "memberships": [
+    {
+     "column_indices": [
+      0,
+      1
+     ],
+     "component_id": "b0.c0",
+     "multiplicity": "1",
+     "tuple_index": 0
+    },
+    {
+     "column_indices": [
+      0,
+      1
+     ],
+     "component_id": "b0.c1",
+     "multiplicity": "1",
+     "tuple_index": 0
+    }
+   ],
+   "plan": {
+    "algebra_version": "rdflib-7.6.0-hdn-1",
+    "bgps": [
+     {
+      "atoms": [
+       {
+        "id": "b0.a0",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "x"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:age"
+         },
+         {
+          "type": "var",
+          "value": "a"
+         }
+        ]
+       },
+       {
+        "id": "b0.a1",
+        "pattern": [
+         {
+          "type": "var",
+          "value": "y"
+         },
+         {
+          "type": "uri",
+          "value": "urn:t:age"
+         },
+         {
+          "type": "var",
+          "value": "b"
+         }
+        ]
+       }
+      ],
+      "id": "b0",
+      "path": [
+       "p",
+       "p",
+       "p"
+      ]
+     }
+    ],
+    "components": [
+     {
+      "atom_ids": [
+       "b0.a0"
+      ],
+      "bgp_id": "b0",
+      "id": "b0.c0",
+      "merge_mode": "site_unique_bag",
+      "vars": [
+       "x",
+       "a"
+      ]
+     },
+     {
+      "atom_ids": [
+       "b0.a1"
+      ],
+      "bgp_id": "b0",
+      "id": "b0.c1",
+      "merge_mode": "site_unique_bag",
+      "vars": [
+       "y",
+       "b"
+      ]
+     }
+    ],
+    "evaluation_query": "PREFIX t: <urn:t:>\nSELECT ?x ?y WHERE { ?x t:age ?a . ?y t:age ?b . FILTER(?a < ?b) }"
+   },
+   "plan_sha256": "85e05b1ad9792d50768466b1b82e41a99b37558df5e8ec229ae8296c1450e8e2",
+   "protocol": "hdn-components",
+   "query_sha256": "8584568ccede1337c2ae13a0fcc6c77d1f654a679db5036d838b8dc71f7cca30",
+   "tuple_pool": [
+    [
+     {
+      "type": "uri",
+      "value": "urn:B:1"
+     },
+     {
+      "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+      "type": "literal",
+      "value": "70"
+     }
+    ]
+   ],
+   "version": 1
+  }
+ }
+}

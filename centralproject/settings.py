@@ -163,3 +163,18 @@ LOGIN_URL = f'{URL_PREFIX}/login/'
 SESSION_COOKIE_AGE = 3600        # seconds
 # (Optional) refresh expiry on every request
 SESSION_SAVE_EVERY_REQUEST = True
+
+
+# ---------------------------------------------------------------------------
+# hdn-components v1 (HDN_protocollo_componenti_v1.md)
+# ---------------------------------------------------------------------------
+
+# Path preselected in the forms: 'legacy' (one catalog query per endpoint, answers
+# merged as before) or 'v1' (the mother query is sent whole, endpoints answer with
+# components, Central rebuilds the result). Each run can still choose.
+HDN_DEFAULT_EXECUTION = os.getenv('HDN_DEFAULT_EXECUTION', 'legacy')
+if HDN_DEFAULT_EXECUTION not in ('legacy', 'v1'):
+    raise ValueError("HDN_DEFAULT_EXECUTION must be 'legacy' or 'v1'")
+# Limits of the v1 computation. Past them the run stops with an error: rows are never cut.
+HDN_V1_MAX_JOIN_ROWS = int(os.getenv('HDN_V1_MAX_JOIN_ROWS', '2000000'))
+HDN_V1_MAX_EXPANDED_ROWS = int(os.getenv('HDN_V1_MAX_EXPANDED_ROWS', '1000000'))

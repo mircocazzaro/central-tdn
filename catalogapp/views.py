@@ -16,6 +16,8 @@ from .                     import network
 from .dispatch             import dispatch, probe_all
 from .forms                import QueryForm, EndpointForm
 from .forms import QUESTION_CHOICES, DISEASE_CHOICES
+from . import explain_views
+from .v1 import analytics as v1_analytics, run_v1
 import base64
 import io
 import pandas as pd
@@ -228,6 +230,7 @@ def central_catalog(request):
         # Single source for the dropdowns: the same lists the form validates against
         "QUESTION_CHOICES": QUESTION_CHOICES,
         "DISEASE_CHOICES": DISEASE_CHOICES,
+        **explain_views.mode_context(),
     })
 
 
@@ -258,9 +261,20 @@ def query_view(request):
 
             q = prefixes + q
 
+            # v1: the whole query goes to the endpoints, Central rebuilds the result
+            # from their components and shows the query plan.
+            if explain_views.requested_mode(request.POST.get('mode')) == 'v1':
+                run = run_v1(q)
+                result_html, explain_html = explain_views.render_run(request, run)
+                return render(request, 'catalogapp/results.html', {
+                    'query': q, 'v1': True,
+                    'result_html': result_html, 'explain_html': explain_html,
+                })
+
             # Endpoints derive the template from the query itself.
             results = []
             responders = []
+            v1_format = []
             answered, failed = dispatch({'query': q})
 
             for ep, data in answered:
@@ -287,6 +301,8 @@ def query_view(request):
                     n_rows = len(bindings)
                 else:
                     failed.append(ep)
+                    if data.get('protocol') == 'hdn-components':
+                        v1_format.append(ep.name)
                     continue
                 responders.append({'name': ep.name, 'logo_url': ep.logo_url, 'rows': n_rows})
 
@@ -307,6 +323,7 @@ def query_view(request):
                 'is_ask':     any('boolean' in row for row in results),
                 'responders': responders,
                 'failed':     [ep.name for ep in failed],
+                'v1_format':  v1_format,
                 'total':      len(responders) + len(failed),
             })
         # Invalid parameters: nothing is dispatched, the user sees why.
@@ -343,6 +360,11 @@ def run_analytics(request):
     q = prefixes + entry['template']
     for param, v in form.cleaned_data.items():
         q = q.replace(f'{{{param}}}', v)
+
+    # v1: the endpoints export components of the catalog query; Central rebuilds
+    # its result and derives the analytics from it.
+    if explain_views.requested_mode(request.POST.get('mode')) == 'v1':
+        return _run_analytics_v1(request, key, q)
 
     # 2) If KL-divergence, delegate to each endpoint
     if key == 'klDiv':
@@ -387,6 +409,29 @@ def run_analytics(request):
         agg[b] = agg.get(b, 0) + c
     results = [{'bracket': label, 'n': agg[label]} for label in sorted(agg.keys(), key=lambda s: int(''.join(filter(str.isdigit, s)) or 0))]
     return JsonResponse({'results': results, 'responders': responders, 'failed': failed})
+
+
+def _run_analytics_v1(request, key, q):
+    """Analytics from a v1 run, in the JSON shape the analytics page already reads."""
+    run = run_v1(q, local_views=(key == 'klDiv'))
+    _, explain_html = explain_views.render_run(request, run)
+    results = []
+    if run.result is not None:
+        if key == 'klDiv':
+            results = [{'endpoint': name, 'kl_divergence': v1_analytics.kl_divergence(res)['kl_divergence']}
+                       for name, res in run.local.items()]
+            results.append({'endpoint': 'All endpoints',
+                            'kl_divergence': v1_analytics.kl_divergence(run.result)['kl_divergence']})
+        else:
+            results = v1_analytics.age_distribution(run.result)
+    return JsonResponse({
+        'mode': 'v1',
+        'results': results,
+        'responders': [{'name': e.name, 'logo_url': e.logo_url} for e in run.usable],
+        'failed': [e.name for e in run.endpoints if e.status != 'usable'],
+        'error': run.error,
+        'explain_html': explain_html,
+    })
 
 
 @require_POST

@@ -1,0 +1,32 @@
+{# Query plan inspector (like EXPLAIN ANALYZE): what the endpoints planned, what each contributed, how Central rebuilt the result #}
+<div class="card mt-3 v1-explain">
+  <div class="card-body">
+    <h6 class="card-title">Query plan <span class="badge bg-secondary">hdn-components v1</span></h6>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-2">
+        <thead><tr><th scope="col">Endpoint</th><th scope="col">Status</th><th scope="col">Time</th>
+          <th scope="col">Tuples</th><th scope="col">Memberships</th><th scope="col">Rows per component (bindings × multiplicity)</th></tr></thead>
+        <tbody>
+          {% for e in ex.endpoints %}
+            <tr>
+              <td>{{ e.name }}</td>
+              <td><span class="badge {% if e.status == 'usable' %}bg-success{% elif e.status == 'unreachable' or e.status == 'invalid' %}bg-danger{% elif e.status == 'no-plan' %}bg-secondary{% else %}bg-warning text-dark{% endif %}">{{ e.status }}</span>
+                  <span class="small text-muted">{{ e.detail|default:e.status_text }}</span></td>
+              <td>{{ e.elapsed_ms }} ms</td>
+              <td>{{ e.tuples }}</td>
+              <td>{{ e.memberships }}</td>
+              <td class="small">{% for cid, sz in e.components.items %}{{ cid }}: {{ sz.bindings }}{% if sz.multiplicity != sz.bindings %} × {{ sz.multiplicity }}{% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <pre class="small border rounded p-2 bg-light" style="overflow-x:auto" id="v1-plan-text">{{ explain_text }}</pre>
+    {% if ex.plan %}
+      <details class="small mb-2"><summary>Query evaluated by Central (algebra {{ ex.plan.algebra_version }})</summary>
+        <pre class="mb-0">{{ ex.plan.evaluation_query }}</pre></details>
+    {% endif %}
+    <a class="btn btn-outline-secondary btn-sm" download="query-plan.json"
+       href="data:application/json;charset=utf-8,{{ ex_json|urlencode }}">Download plan (JSON)</a>
+  </div>
+</div>

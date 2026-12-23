@@ -1,0 +1,50 @@
+{% extends 'catalogapp/base.html' %}
+{% block content %}
+<h2>Query plan</h2>
+<p class="text-muted">
+  Run any SPARQL query on the federation with the v1 protocol and inspect how it was answered,
+  as with <code>EXPLAIN ANALYZE</code> in a database: which endpoints could be used and why not the others,
+  the components each endpoint planned and how many rows each contributed, how Central merged them,
+  the joins that rebuild each pattern and the timings. The protocol has no plan-only mode, so the
+  endpoints do execute the components; the query must still be one the endpoints authorize
+  (an instance of a catalog query, or rewritable over the catalog).
+</p>
+<label class="form-label" for="sparql"><strong>SPARQL</strong></label>
+<textarea class="form-control font-monospace" id="sparql" rows="12" spellcheck="false">PREFIX bto: &lt;https://w3id.org/brainteaser/ontology/schema/&gt;
+PREFIX NCIT: &lt;http://purl.obolibrary.org/obo/NCIT_&gt;
+SELECT (COUNT(DISTINCT ?pat) AS ?n) WHERE {
+  ?pat a bto:Patient ;
+       bto:hasDisease NCIT:C34373 .
+}</textarea>
+<div class="mt-2">
+  <button class="btn btn-primary btn-sm" id="btn-explain">Run and explain</button>
+</div>
+<div id="message" class="mt-3" role="status" aria-live="polite"></div>
+<div id="explain-out" class="mt-3"></div>
+<div id="result-out" class="mt-3"></div>
+
+<script>
+(function () {
+  "use strict";
+  function csrf() {
+    const m = document.cookie.match(/(?:^|; )csrftoken=([^;]*)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  function esc(v) {
+    return String(v ?? '').replace(/[&<>"'`]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[c]));
+  }
+  $('#btn-explain').on('click', function () {
+    $('#message').html('<div class="text-muted small">Running on the federation…</div>');
+    $('#explain-out, #result-out').empty();
+    $.ajax({url: "{% url 'explain_run' %}", method: 'POST', contentType: 'application/json',
+            headers: {'X-CSRFToken': csrf()}, data: JSON.stringify({sparql: $('#sparql').val()}),
+            dataType: 'json'})
+      .done(j => { $('#message').empty(); $('#explain-out').html(j.explain_html); $('#result-out').html(j.result_html); })
+      .fail(x => {
+        const j = x.responseJSON || {};
+        $('#message').html('<div class="alert alert-danger py-2">' + esc(j.error || 'Request failed.') + '</div>');
+      });
+  });
+})();
+</script>
+{% endblock %}

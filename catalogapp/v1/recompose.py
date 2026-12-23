@@ -1,0 +1,270 @@
+"""Global recomposition for the hdn-components v1 protocol.
+
+Endpoints answer with the solutions of the *components* of the mother query
+(``catalogapp/hdn_components.py`` is the contract). Central
+
+1. merges the contributions of the sites component by component, according to
+   the ``merge_mode`` of the plan (``merge_sites``);
+2. rebuilds the relation of every BGP by joining its components on the shared
+   variables, multiplying the multiplicities (``bgp_relation``);
+3. evaluates the rest of the algebra of the mother (FILTER, BIND, OPTIONAL,
+   sub-queries, aggregates, DISTINCT, ORDER BY, slice) on those relations
+   (``evaluate``), with the SPARQL semantics of RDFLib.
+
+Nothing is truncated: when a limit would be exceeded the evaluation stops with
+``TooLarge`` instead of dropping rows.
+
+Every step records what it did (sizes, join order, timings) so that the
+inspector can show it like the plan of a DBMS.
+"""
+import time
+from collections import Counter
+
+from rdflib import BNode, Graph, Literal, URIRef, Variable
+from rdflib.plugins.sparql.algebra import translateQuery
+from rdflib.plugins.sparql.evaluate import evalQuery
+from rdflib.plugins.sparql.parser import parseQuery
+from rdflib.plugins.sparql.parserutils import CompValue
+from rdflib.plugins.sparql.processor import SPARQLResult
+
+from .. import hdn_components as hc
+
+DEFAULT_MAX_JOIN_ROWS = 2_000_000       # distinct rows produced by one join
+DEFAULT_MAX_EXPANDED_ROWS = 1_000_000   # rows handed to the SPARQL evaluator
+
+
+class TooLarge(Exception):
+    """A configured limit would have been exceeded: no partial result is given."""
+
+
+# --- merge between sites ------------------------------------------------------
+
+def _size(relation):
+    return {"bindings": len(relation), "multiplicity": sum(relation.values())}
+
+
+def merge_sites(plan, contributions):
+    """Merge the contributions of the sites.
+
+    ``contributions`` is a list of ``(site_name, Decoded)`` whose plans agree.
+    Returns ``(relations, report)``: ``relations`` maps each component id to a
+    ``Counter`` of bindings; ``report`` has one entry per component with the
+    size contributed by each site and the size after the merge.
+
+    ``site_unique_bag``: the multiplicities of equal bindings add up across
+    sites. ``global_witness_set``: copies of the same witness, identified by
+    the complete RDF terms, count once.
+    """
+    relations, report = {}, []
+    for comp in plan["components"]:
+        cid = comp["id"]
+        merged = Counter()
+        per_site = {}
+        for name, dec in contributions:
+            rel = dec.relations.get(cid, Counter())
+            per_site[name] = _size(rel)
+            if comp["merge_mode"] == "site_unique_bag":
+                merged.update(rel)
+            else:
+                for binding in rel:
+                    merged[binding] = 1
+        relations[cid] = merged
+        report.append({"component": cid, "merge_mode": comp["merge_mode"], "vars": comp["vars"],
+                       "per_site": per_site, "merged": _size(merged)})
+    return relations, report
+
+
+# --- join of the components of a BGP -----------------------------------------
+
+def _hash_join(rel_a, vars_a, rel_b, vars_b, max_rows):
+    shared = [v for v in vars_a if v in vars_b]
+    vars_out = vars_a + [v for v in vars_b if v not in vars_a]
+    ia = [vars_a.index(v) for v in shared]
+    ib = [vars_b.index(v) for v in shared]
+    extra = [i for i, v in enumerate(vars_b) if v not in vars_a]
+    index = {}
+    for rb, nb in rel_b.items():
+        index.setdefault(tuple(rb[i] for i in ib), []).append((rb, nb))
+    out = Counter()
+    for ra, na in rel_a.items():
+        for rb, nb in index.get(tuple(ra[i] for i in ia), ()):
+            out[ra + tuple(rb[i] for i in extra)] += na * nb
+        if len(out) > max_rows:
+            raise TooLarge(f"a join produced more than {max_rows} distinct rows")
+    return out, vars_out, shared
+
+
+def bgp_relation(plan, relations, bgp_id, max_rows=DEFAULT_MAX_JOIN_ROWS):
+    """``(relation, vars, steps)`` of a BGP: the join of its components.
+
+    A BGP without components is the unit relation (one empty solution); a
+    component without variables holds the unit vector with its multiplicity,
+    so it scales the others without adding columns. Components are joined
+    smallest first, always preferring one that shares a variable with what is
+    already joined (a cross product only when nothing is connected).
+    """
+    comps = [c for c in plan["components"] if c["bgp_id"] == bgp_id]
+    pending = [(c["id"], list(c["vars"]), relations[c["id"]]) for c in comps]
+    steps = []
+    if not pending:
+        return Counter({(): 1}), [], steps
+    pending.sort(key=lambda x: len(x[2]))
+    cid, vars_, rel = pending.pop(0)
+    joined = [cid]
+    while pending:
+        pick = next((i for i, (_, v, _r) in enumerate(pending) if set(v) & set(vars_)), 0)
+        ncid, nvars, nrel = pending.pop(pick)
+        rel, new_vars, shared = _hash_join(rel, vars_, nrel, nvars, max_rows)
+        steps.append({"join": joined + [ncid], "with": ncid, "on": shared,
+                      "kind": "hash join" if shared else "cross product",
+                      "rows": len(rel), "multiplicity": sum(rel.values())})
+        vars_, joined = new_vars, joined + [ncid]
+    return rel, vars_, steps
+
+
+# --- evaluation of the rest of the algebra ------------------------------------
+
+def term_json(t):
+    """SPARQL Results JSON form of an RDF term (``None`` stays ``None``)."""
+    if t is None:
+        return None
+    if isinstance(t, URIRef):
+        return {"type": "uri", "value": str(t)}
+    if isinstance(t, BNode):
+        return {"type": "bnode", "value": str(t)}
+    if isinstance(t, Literal):
+        out = {"type": "literal", "value": str(t)}
+        if t.language:
+            out["xml:lang"] = t.language
+        elif t.datatype:
+            out["datatype"] = str(t.datatype)
+        return out
+    return {"type": "literal", "value": str(t)}
+
+
+def _result_rows(result):
+    """Group consecutive identical rows of a SELECT: ``[{"cells": [...], "count": n}]``."""
+    rows = []
+    for r in result:
+        cells = [term_json(r[v]) for v in result.vars]
+        if rows and rows[-1]["cells"] == cells:
+            rows[-1]["count"] += 1
+        else:
+            rows.append({"cells": cells, "count": 1})
+    return rows
+
+
+def evaluate(plan, relations, max_join_rows=DEFAULT_MAX_JOIN_ROWS,
+             max_expanded_rows=DEFAULT_MAX_EXPANDED_ROWS):
+    """Result of the mother query from the merged component relations.
+
+    Every BGP node of the algebra of ``plan["evaluation_query"]`` is replaced
+    by the relation rebuilt from its components; the surrounding operators are
+    then evaluated by RDFLib. Returns ``(result, trace)``; ``result`` is
+    ``{"form", "vars", "rows", "boolean", "total_rows"}``.
+    """
+    t0 = time.monotonic()
+    q = translateQuery(parseQuery(plan["evaluation_query"]))
+    nodes = {tuple(path): node for path, node in hc.bgp_nodes(q.algebra)}
+    trace = {"bgps": [], "expanded_rows": 0}
+    expanded = 0
+    for b in plan["bgps"]:
+        t1 = time.monotonic()
+        rel, vars_, steps = bgp_relation(plan, relations, b["id"], max_join_rows)
+        rows = []
+        for binding, n in rel.items():
+            row = {Variable(v): t for v, t in zip(vars_, binding) if t is not None}
+            expanded += n
+            if expanded > max_expanded_rows:
+                raise TooLarge(f"the rebuilt relations exceed {max_expanded_rows} rows "
+                               "(multiplicities included)")
+            rows += [row] * n
+        trace["bgps"].append({"bgp": b["id"], "vars": vars_, "steps": steps,
+                              "rows": len(rel), "multiplicity": sum(rel.values()),
+                              "ms": round((time.monotonic() - t1) * 1000, 1)})
+        node = nodes[tuple(b["path"])]
+        node.clear()
+        node.name = "ToMultiSet"
+        node["p"] = CompValue("values", res=rows)
+    trace["expanded_rows"] = expanded
+    t2 = time.monotonic()
+    res = SPARQLResult(evalQuery(Graph(), q, {}, None))
+    if res.type == "ASK":
+        result = {"form": "ASK", "vars": [], "rows": [], "boolean": bool(res.askAnswer), "total_rows": 1}
+    else:
+        rows = _result_rows(res)
+        result = {"form": "SELECT", "vars": [str(v) for v in res.vars], "rows": rows,
+                  "boolean": None, "total_rows": sum(r["count"] for r in rows)}
+    trace["algebra_ms"] = round((time.monotonic() - t2) * 1000, 1)
+    trace["total_ms"] = round((time.monotonic() - t0) * 1000, 1)
+    return result, trace
+
+
+# --- reading the algebra, for the inspector ------------------------------------
+
+_SHOWN = {"SelectQuery": "SELECT", "AskQuery": "ASK", "Project": "Project", "Distinct": "Distinct",
+          "Reduced": "Reduced", "Slice": "Slice", "OrderBy": "OrderBy", "Group": "Group",
+          "AggregateJoin": "AggregateJoin", "Extend": "Extend (BIND)", "Filter": "Filter",
+          "LeftJoin": "LeftJoin (OPTIONAL)", "Join": "Join", "Union": "Union", "Minus": "Minus",
+          "ToMultiSet": "SubSelect", "BGP": "BGP"}
+
+
+def algebra_outline(plan):
+    """The operators of the mother's algebra, indented, with the BGPs marked.
+
+    Returns ``[{"depth", "op", "detail"}]``. Only pattern-level operators are
+    listed; expressions inside FILTER/BIND/aggregates are not expanded.
+    """
+    algebra = hc.algebra_of(plan["evaluation_query"])
+    by_path = {tuple(b["path"]): b["id"] for b in plan["bgps"]}
+    out = []
+
+    def detail(node, path):
+        if node.name == "BGP":
+            return by_path.get(tuple(path), "")
+        if node.name == "Project":
+            return " ".join("?" + str(v) for v in node.get("PV", []))
+        if node.name == "Extend":
+            return "?" + str(node.get("var"))
+        if node.name == "Slice":
+            return f"offset {node.get('start') or 0}, limit {node.get('length')}"
+        return ""
+
+    def walk(node, path, depth):
+        if isinstance(node, CompValue):
+            shown = node.name in _SHOWN
+            if shown:
+                out.append({"depth": depth, "op": _SHOWN[node.name], "detail": detail(node, path)})
+            if node.name == "BGP":
+                return
+            for key in sorted(k for k in node.keys() if k not in hc._SKIP_KEYS):
+                walk(node[key], path + [key], depth + (1 if shown else 0))
+        elif isinstance(node, list):
+            for i, item in enumerate(node):
+                walk(item, path + [i], depth)
+
+    walk(algebra, [], 0)
+    return out
+
+
+def has_non_monotone(plan):
+    """True if the algebra has OPTIONAL or MINUS: a missing site can change rows already produced."""
+    return any(o["op"].startswith(("LeftJoin", "Minus")) for o in algebra_outline(plan))
+
+
+def fmt_term(t):
+    """Human form of a term of the plan (variable, IRI or literal)."""
+    if t["type"] == "var":
+        return "?" + t["value"]
+    if t["type"] == "uri":
+        return "<" + t["value"] + ">"
+    s = '"' + t["value"] + '"'
+    if t.get("xml:lang"):
+        return s + "@" + t["xml:lang"]
+    if t.get("datatype"):
+        return s + "^^<" + t["datatype"] + ">"
+    return s
+
+
+def fmt_atom(atom):
+    return " ".join(fmt_term(t) for t in atom["pattern"])

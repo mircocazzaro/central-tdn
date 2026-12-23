@@ -1,0 +1,26 @@
+{# A result of the v1 computation: ``res`` has vars, shown (rows), truncated, total_rows #}
+{% if res.form == 'ASK' %}
+  <p class="mb-1">Answer: <strong>{{ res.boolean }}</strong></p>
+{% elif not res.shown %}
+  <p class="text-muted mb-1">No results.</p>
+{% else %}
+  <div class="table-responsive">
+    <table class="table table-sm table-bordered mb-1">
+      <thead><tr>
+        {% for v in res.vars %}<th scope="col">{{ v }}</th>{% endfor %}
+        <th scope="col" title="multiplicity of the row">×</th>
+      </tr></thead>
+      <tbody>
+        {% for row in res.shown %}
+          <tr>
+            {% for c in row.cells %}<td{% if c.datatype %} title="{{ c.datatype }}"{% endif %}>{{ c.value|default_if_none:"" }}</td>{% endfor %}
+            <td>{% if row.count > 1 %}{{ row.count }}{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if res.truncated %}
+    <p class="small text-muted mb-1">Showing the first {{ res.shown|length }} of {{ res.rows_total }} row groups; the result itself is complete.</p>
+  {% endif %}
+{% endif %}
