@@ -9,7 +9,9 @@ Endpoints answer with the solutions of the *components* of the mother query
    variables, multiplying the multiplicities (``bgp_relation``);
 3. evaluates the rest of the algebra of the mother (FILTER, BIND, OPTIONAL,
    sub-queries, aggregates, DISTINCT, ORDER BY, slice) on those relations
-   (``evaluate``), with the SPARQL semantics of RDFLib.
+   (``evaluate``), with the SPARQL semantics of RDFLib; a single BGP under
+   filters, aggregates and DISTINCT is evaluated on weighted rows instead of
+   expanded copies (``weighted``).
 
 Nothing is truncated: when a limit would be exceeded the evaluation stops with
 ``TooLarge`` instead of dropping rows.
@@ -17,6 +19,7 @@ Nothing is truncated: when a limit would be exceeded the evaluation stops with
 Every step records what it did (sizes, join order, timings) so that the
 inspector can show it like the plan of a DBMS.
 """
+import contextlib
 import time
 from collections import Counter
 
@@ -28,6 +31,7 @@ from rdflib.plugins.sparql.parserutils import CompValue
 from rdflib.plugins.sparql.processor import SPARQLResult
 
 from .. import hdn_components as hc
+from . import weighted
 
 DEFAULT_MAX_JOIN_ROWS = 2_000_000       # distinct rows produced by one join
 DEFAULT_MAX_EXPANDED_ROWS = 1_000_000   # rows handed to the SPARQL evaluator
@@ -94,7 +98,18 @@ def _hash_join(rel_a, vars_a, rel_b, vars_b, max_rows):
     return out, vars_out, shared
 
 
-def bgp_relation(plan, relations, bgp_id, max_rows=DEFAULT_MAX_JOIN_ROWS):
+def _marginalise(rel, vars_, keep_vars):
+    """``rel`` without the variables not in ``keep_vars``: equal rows merge and their multiplicities add up."""
+    if len(keep_vars) == len(vars_):
+        return rel, vars_
+    idx = [vars_.index(v) for v in keep_vars]
+    out = Counter()
+    for row, n in rel.items():
+        out[tuple(row[i] for i in idx)] += n
+    return out, keep_vars
+
+
+def bgp_relation(plan, relations, bgp_id, max_rows=DEFAULT_MAX_JOIN_ROWS, needed=None):
     """``(relation, vars, steps)`` of a BGP: the join of its components.
 
     A BGP without components is the unit relation (one empty solution); a
@@ -106,6 +121,18 @@ def bgp_relation(plan, relations, bgp_id, max_rows=DEFAULT_MAX_JOIN_ROWS):
     comps = [c for c in plan["components"] if c["bgp_id"] == bgp_id]
     pending = [(c["id"], list(c["vars"]), relations[c["id"]]) for c in comps]
     steps = []
+    if needed is not None:
+        # variables used by no one else than their own component are not needed: add their rows up before the join
+        reduced = []
+        for i, (cid, vars_, rel) in enumerate(pending):
+            others = {v for j, (_c, vs, _r) in enumerate(pending) if j != i for v in vs}
+            keep = [v for v in vars_ if v in needed or v in others]
+            rel2, vars2 = _marginalise(rel, vars_, keep)
+            if len(vars2) != len(vars_):
+                steps.append({"marginalise": cid, "dropped": [v for v in vars_ if v not in vars2],
+                              "rows": len(rel2), "from_rows": len(rel)})
+            reduced.append((cid, vars2, rel2))
+        pending = reduced
     if not pending:
         return Counter({(): 1}), [], steps
     pending.sort(key=lambda x: len(x[2]))
@@ -142,38 +169,60 @@ def term_json(t):
     return {"type": "literal", "value": str(t)}
 
 
-def _result_rows(result):
-    """Group consecutive identical rows of a SELECT: ``[{"cells": [...], "count": n}]``."""
+def _result_rows(result, carried=False):
+    """Group consecutive identical rows of a SELECT: ``[{"cells": [...], "count": n}]``.
+
+    With ``carried`` every row has its multiplicity in the hidden variable of the weighted evaluation.
+    """
+    vars_ = list(result.vars)
+    shown = [v for v in vars_ if v != weighted.WEIGHT]
     rows = []
     for r in result:
-        cells = [term_json(r[v]) for v in result.vars]
+        cells = [term_json(r[v]) for v in shown]
+        n = weighted.row_weight(r, vars_) if carried else 1
         if rows and rows[-1]["cells"] == cells:
-            rows[-1]["count"] += 1
+            rows[-1]["count"] += n
         else:
-            rows.append({"cells": cells, "count": 1})
+            rows.append({"cells": cells, "count": n})
     return rows
 
 
 def evaluate(plan, relations, max_join_rows=DEFAULT_MAX_JOIN_ROWS,
-             max_expanded_rows=DEFAULT_MAX_EXPANDED_ROWS):
+             max_expanded_rows=DEFAULT_MAX_EXPANDED_ROWS, use_weights=True):
     """Result of the mother query from the merged component relations.
 
     Every BGP node of the algebra of ``plan["evaluation_query"]`` is replaced
     by the relation rebuilt from its components; the surrounding operators are
     then evaluated by RDFLib. Returns ``(result, trace)``; ``result`` is
     ``{"form", "vars", "rows", "boolean", "total_rows"}``.
+
+    When the algebra is a single BGP under FILTER / BIND / GROUP BY / aggregates /
+    ORDER BY / DISTINCT (``weighted.supported``) the multiplicities are not expanded:
+    each binding is handed to the evaluator once, with its multiplicity, and the
+    counting operators use it (see ``weighted``). Any other shape expands the copies
+    as before. ``use_weights=False`` forces the expansion (the reference path).
     """
     t0 = time.monotonic()
     q = translateQuery(parseQuery(plan["evaluation_query"]))
     nodes = {tuple(path): node for path, node in hc.bgp_nodes(q.algebra)}
-    trace = {"bgps": [], "expanded_rows": 0}
+    use_weights = use_weights and weighted.supported(q.algebra, len(plan["bgps"]))
+    needed = weighted.vars_above(q.algebra) if use_weights else None
+    carried = weighted.prepare(q.algebra) if use_weights else False
+    trace = {"bgps": [], "expanded_rows": 0, "weighted": use_weights}
     expanded = 0
     for b in plan["bgps"]:
         t1 = time.monotonic()
-        rel, vars_, steps = bgp_relation(plan, relations, b["id"], max_join_rows)
+        rel, vars_, steps = bgp_relation(plan, relations, b["id"], max_join_rows, needed)
         rows = []
         for binding, n in rel.items():
             row = {Variable(v): t for v, t in zip(vars_, binding) if t is not None}
+            if use_weights:
+                row[weighted.WEIGHT] = weighted.literal_weight(n)
+                expanded += 1
+                if expanded > max_expanded_rows:
+                    raise TooLarge(f"the rebuilt relations exceed {max_expanded_rows} rows")
+                rows.append(row)
+                continue
             expanded += n
             if expanded > max_expanded_rows:
                 raise TooLarge(f"the rebuilt relations exceed {max_expanded_rows} rows "
@@ -188,13 +237,15 @@ def evaluate(plan, relations, max_join_rows=DEFAULT_MAX_JOIN_ROWS,
         node["p"] = CompValue("values", res=rows)
     trace["expanded_rows"] = expanded
     t2 = time.monotonic()
-    res = SPARQLResult(evalQuery(Graph(), q, {}, None))
-    if res.type == "ASK":
-        result = {"form": "ASK", "vars": [], "rows": [], "boolean": bool(res.askAnswer), "total_rows": 1}
-    else:
-        rows = _result_rows(res)
-        result = {"form": "SELECT", "vars": [str(v) for v in res.vars], "rows": rows,
-                  "boolean": None, "total_rows": sum(r["count"] for r in rows)}
+    # the evaluation is lazy: the rows must be read while the weighted aggregates are in force
+    with weighted.evaluating_weighted() if use_weights else contextlib.nullcontext():
+        res = SPARQLResult(evalQuery(Graph(), q, {}, None))
+        if res.type == "ASK":
+            result = {"form": "ASK", "vars": [], "rows": [], "boolean": bool(res.askAnswer), "total_rows": 1}
+        else:
+            rows = _result_rows(res, carried)
+            result = {"form": "SELECT", "vars": [str(v) for v in res.vars if v != weighted.WEIGHT], "rows": rows,
+                      "boolean": None, "total_rows": sum(r["count"] for r in rows)}
     trace["algebra_ms"] = round((time.monotonic() - t2) * 1000, 1)
     trace["total_ms"] = round((time.monotonic() - t0) * 1000, 1)
     return result, trace

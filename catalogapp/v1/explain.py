@@ -62,6 +62,10 @@ def render_text(ex):
                 lines.append(f"{pad}         merged      {_mult(m['merged'])}")
         if j:
             for st in j["steps"]:
+                if "marginalise" in st:
+                    lines.append(f"{pad}       drop {' '.join('?' + v for v in st['dropped'])} from {st['marginalise']}"
+                                 f" before the join (multiplicities added): {st['from_rows']} -> {st['rows']} rows")
+                    continue
                 on = " ".join("?" + v for v in st["on"]) or "-"
                 lines.append(f"{pad}       {st['kind']} + {st['with']} on {on} -> {st['rows']} rows"
                              f" (multiplicity {st['multiplicity']})")
@@ -73,7 +77,7 @@ def render_text(ex):
             parts.append(f"{label} {t[key]} ms")
     parts.append(f"total {t.get('total_ms', 0)} ms")
     if "expanded_rows" in t:
-        parts.append(f"rows given to the evaluator {t['expanded_rows']}")
+        parts.append(f"rows given to the evaluator {t['expanded_rows']}" + (" (weighted: multiplicities kept as counts)" if t.get("weighted") else ""))
     lines.append("  timing   " + "   ".join(parts))
     if ex.get("result"):
         r = ex["result"]

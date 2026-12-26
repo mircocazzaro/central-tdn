@@ -201,7 +201,8 @@ class AgreementTests(SimpleTestCase):
 class LimitsTests(SimpleTestCase):
     def test_nothing_is_truncated_when_a_limit_is_hit(self):
         doc = load("count_six")
-        with override_settings(HDN_V1_MAX_EXPANDED_ROWS=2):
+        # the count is evaluated on weighted rows (one per binding): a limit below one row still stops it
+        with override_settings(HDN_V1_MAX_EXPANDED_ROWS=0):
             run = run_v1(doc["query"], dispatch=fake_dispatch(doc["responses"]))
         self.assertIsNone(run.result)
         self.assertIn("exceed", run.error)

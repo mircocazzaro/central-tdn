@@ -243,7 +243,8 @@ def build_explain(run, ref, merge_report, trace, timings):
                 "other endpoints already produce, not only add or remove rows.")
     if trace is not None:
         ex["joins"] = trace["bgps"]
-        ex["timings"].update(algebra_ms=trace["algebra_ms"], expanded_rows=trace["expanded_rows"])
+        ex["timings"].update(algebra_ms=trace["algebra_ms"], expanded_rows=trace["expanded_rows"],
+                              weighted=trace.get("weighted", False))
     if run.result is not None:
         ex["result"] = {"form": run.result["form"], "total_rows": run.result["total_rows"],
                         "distinct_rows": len(run.result["rows"])}
