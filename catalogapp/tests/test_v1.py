@@ -212,6 +212,14 @@ class LimitsTests(SimpleTestCase):
         self.assertIn("join", run.error)
 
 
+class SameQueryTests(SimpleTestCase):
+    def test_blank_node_labels_do_not_make_two_translations_differ(self):
+        q = "PREFIX t: <urn:t:> SELECT ?x WHERE { ?x t:a [ t:b ?y ] . ?x t:c [] }"
+        self.assertTrue(same_query(q, q))
+        self.assertTrue(same_query(q, q.replace("SELECT", "SELECT  ")))
+        self.assertFalse(same_query(q, q.replace("t:c", "t:d")))
+
+
 class MergeAndJoinTests(SimpleTestCase):
     def test_hash_join_multiplies_multiplicities_and_keeps_unit_components(self):
         from rdflib import Literal, URIRef
@@ -309,7 +317,7 @@ class SharedContractTests(SimpleTestCase):
         if not theirs.is_file():
             self.skipTest("endpoint repository not found next to Central")
         ours = Path(hc.__file__)
-        self.assertEqual(ours.read_bytes(), theirs.read_bytes())
+        self.assertEqual(ours.read_bytes().replace(b"\r\n", b"\n"), theirs.read_bytes().replace(b"\r\n", b"\n"))
 
 
 class DispatchMeasureTests(SimpleTestCase):

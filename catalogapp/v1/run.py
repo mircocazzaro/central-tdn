@@ -15,6 +15,7 @@ Why an answer is not used (``status`` of an endpoint):
 ``plan-mismatch``     same context but a different plan.
 ``unreachable``       timeout, connection error, HTTP error or a body that is not JSON.
 """
+import re
 import time
 from collections import Counter
 from dataclasses import dataclass, field
@@ -22,6 +23,7 @@ from dataclasses import dataclass, field
 from django.conf import settings
 from rdflib.plugins.sparql.algebra import translateQuery
 from rdflib.plugins.sparql.parser import parseQuery
+from rdflib.plugins.sparql.parserutils import CompValue
 
 from .. import hdn_components as hc
 from ..dispatch import dispatch_detailed
@@ -89,16 +91,40 @@ def same_query(mother, evaluation_query):
     spelling of prefixes does not matter.
     """
     try:
-        target = repr(translateQuery(parseQuery(evaluation_query)).algebra)
+        target = _algebra_repr(evaluation_query)
         for candidate in (mother, PROLOGUE + mother):
             try:
-                if repr(translateQuery(parseQuery(candidate)).algebra) == target:
+                if _algebra_repr(candidate) == target:
                     return True
             except Exception:
                 continue
     except Exception:
         pass
     return False
+
+
+_BNODE_LABEL = re.compile(r"BNode\('([^']*)'\)")
+
+
+def _canonical(node):
+    """A structure of the algebra that does not depend on the process: scope metadata (``_vars``, a set) is left out."""
+    if isinstance(node, CompValue):
+        return (node.name, tuple((k, _canonical(v)) for k, v in sorted(node.items()) if k not in ("_vars", "datasetClause")))
+    if isinstance(node, (list, tuple)):
+        return tuple(_canonical(x) for x in node)
+    if isinstance(node, (set, frozenset)):
+        return tuple(sorted(repr(x) for x in node))
+    return repr(node)
+
+
+def _algebra_repr(text):
+    """The translated algebra of ``text`` as a string in which blank node labels and set orders do not matter.
+
+    RDFLib labels the blank nodes of a query at random on every translation: they are renamed after their order of appearance.
+    """
+    out = repr(_canonical(translateQuery(parseQuery(text)).algebra))
+    names = {}
+    return _BNODE_LABEL.sub(lambda m: "BNode(%d)" % names.setdefault(m.group(1), len(names)), out)
 
 
 def _looks_historic(data):

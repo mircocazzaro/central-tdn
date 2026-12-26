@@ -207,6 +207,73 @@ def _result_rows(result, carried=False):
     return rows
 
 
+def _left_hash_join(rel_a, vars_a, rel_b, vars_b, max_rows):
+    """``rel_a`` with the matching rows of ``rel_b`` (OPTIONAL): rows without a match stay, the new variables unbound."""
+    shared = [v for v in vars_a if v in vars_b]
+    extra = [i for i, v in enumerate(vars_b) if v not in vars_a]
+    ia = [vars_a.index(v) for v in shared]
+    ib = [vars_b.index(v) for v in shared]
+    index = {}
+    for rb, nb in rel_b.items():
+        index.setdefault(tuple(rb[i] for i in ib), []).append((rb, nb))
+    out = Counter()
+    pad = (None,) * len(extra)
+    for ra, na in rel_a.items():
+        matches = index.get(tuple(ra[i] for i in ia))
+        if matches:
+            for rb, nb in matches:
+                out[ra + tuple(rb[i] for i in extra)] += na * nb
+        else:
+            out[ra + pad] += na
+        if len(out) > max_rows:
+            raise TooLarge(f"a join produced more than {max_rows} distinct rows")
+    return out, vars_a + [vars_b[i] for i in extra], shared
+
+
+def _fold_joins(algebra, leaves, max_rows):
+    """Relations of the JOIN and OPTIONAL nodes whose operands are relations, by hash join.
+
+    RDFLib joins by comparing every pair of rows: with tens of thousands of rows on each side that is minutes. ``leaves`` maps
+    ``id(BGP node)`` to ``(relation, vars, nullable)``; the result maps ``id(node)`` to the same for every node that could be
+    folded: a ``Join`` of two relations, a ``LeftJoin`` of two relations without a condition. Variables that may be unbound on one
+    side (the optional part of an inner OPTIONAL) and appear on the other are not joined here: that is left to RDFLib.
+    """
+    folded = dict(leaves)
+    trace = []
+
+    def walk(n):
+        if isinstance(n, list):
+            for x in n:
+                walk(x)
+            return
+        if not isinstance(n, CompValue) or n.name == "BGP":
+            return
+        for k in sorted(k for k in n.keys() if k not in hc._SKIP_KEYS):
+            walk(n[k])
+        if n.name not in ("Join", "LeftJoin"):
+            return
+        a, b = folded.get(id(n.get("p1"))), folded.get(id(n.get("p2")))
+        if a is None or b is None:
+            return
+        (ra, va, na), (rb, vb, nb) = a, b
+        shared = [v for v in va if v in vb]
+        if any(v in na or v in nb for v in shared):
+            return
+        if n.name == "Join":
+            out, vars_, _ = _hash_join(ra, va, rb, vb, max_rows)
+            nullable = set(na) | set(nb)
+        else:
+            if n.get("expr") is not None and n["expr"].name != "TrueFilter":
+                return
+            out, vars_, _ = _left_hash_join(ra, va, rb, vb, max_rows)
+            nullable = set(na) | {v for v in vb if v not in va}
+        folded[id(n)] = (out, vars_, nullable)
+        trace.append({"op": n.name, "on": shared, "rows": len(out), "multiplicity": sum(out.values())})
+
+    walk(algebra)
+    return folded, trace
+
+
 def evaluate(plan, relations, max_join_rows=DEFAULT_MAX_JOIN_ROWS,
              max_expanded_rows=DEFAULT_MAX_EXPANDED_ROWS, use_weights=True):
     """Result of the mother query from the merged component relations.
@@ -230,9 +297,20 @@ def evaluate(plan, relations, max_join_rows=DEFAULT_MAX_JOIN_ROWS,
     carried = weighted.prepare(q.algebra) if use_weights else False
     trace = {"bgps": [], "expanded_rows": 0, "weighted": use_weights}
     expanded = 0
+    leaves = {}
     for b in plan["bgps"]:
         t1 = time.monotonic()
         rel, vars_, steps = bgp_relation(plan, relations, b["id"], max_join_rows, needed)
+        trace["bgps"].append({"bgp": b["id"], "vars": vars_, "steps": steps,
+                              "rows": len(rel), "multiplicity": sum(rel.values()),
+                              "ms": round((time.monotonic() - t1) * 1000, 1)})
+        leaves[id(nodes[tuple(b["path"])])] = (rel, vars_, set())
+    folded = leaves
+    if not use_weights and len(leaves) > 1:
+        folded, trace["folded"] = _fold_joins(q.algebra, leaves, max_join_rows)
+
+    def to_rows(rel, vars_):
+        nonlocal expanded
         rows = []
         for binding, n in rel.items():
             row = {Variable(v): t for v, t in zip(vars_, binding) if t is not None}
@@ -248,13 +326,25 @@ def evaluate(plan, relations, max_join_rows=DEFAULT_MAX_JOIN_ROWS,
                 raise TooLarge(f"the rebuilt relations exceed {max_expanded_rows} rows "
                                "(multiplicities included)")
             rows += [row] * n
-        trace["bgps"].append({"bgp": b["id"], "vars": vars_, "steps": steps,
-                              "rows": len(rel), "multiplicity": sum(rel.values()),
-                              "ms": round((time.monotonic() - t1) * 1000, 1)})
-        node = nodes[tuple(b["path"])]
-        node.clear()
-        node.name = "ToMultiSet"
-        node["p"] = CompValue("values", res=rows)
+        return rows
+
+    def replace(n):
+        """Turn the largest folded subtrees into value tables."""
+        if isinstance(n, list):
+            for x in n:
+                replace(x)
+        elif isinstance(n, CompValue):
+            if id(n) in folded:
+                rel, vars_, _ = folded[id(n)]
+                rows = to_rows(rel, vars_)
+                n.clear()
+                n.name = "ToMultiSet"
+                n["p"] = CompValue("values", res=rows)
+                return
+            for k in sorted(k for k in n.keys() if k not in hc._SKIP_KEYS):
+                replace(n[k])
+
+    replace(q.algebra)
     trace["expanded_rows"] = expanded
     t2 = time.monotonic()
     # the evaluation is lazy: the rows must be read while the weighted aggregates are in force

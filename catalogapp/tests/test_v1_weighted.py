@@ -229,3 +229,61 @@ class BlankNodeTests(SimpleTestCase):
         self.assertTrue(trace["weighted"])
         self.assertEqual(canon(fast), canon(slow))
         self.assertEqual(fast["total_rows"], (2 + 1) * (1 + 3))
+
+
+class FoldedJoinTests(SimpleTestCase):
+    """JOIN and OPTIONAL of two BGPs are done by hash join on the relations; the result is the one RDFLib gives."""
+
+    def plan_of(self, body, comps):
+        query = P + body
+        alg = hc.algebra_of(query)
+        nodes = hc.bgp_nodes(alg)
+        bgps = [{"id": f"b{i}", "path": path} for i, (path, _n) in enumerate(nodes)]
+        components, relations = [], {}
+        for i, (vars_, rel) in enumerate(comps):
+            cid = f"b{i}.c0"
+            components.append({"id": cid, "bgp_id": f"b{i}", "vars": vars_, "merge_mode": "site_unique_bag"})
+            relations[cid] = rel
+        return {"evaluation_query": query, "bgps": bgps, "components": components}, relations
+
+    def reference(self, plan, relations):
+        """The same query evaluated by RDFLib alone: no folding (the BGPs only become value tables)."""
+        original = recompose._fold_joins
+        recompose._fold_joins = lambda algebra, leaves, max_rows: (dict(leaves), [])
+        try:
+            return recompose.evaluate(plan, relations, use_weights=False)[0]
+        finally:
+            recompose._fold_joins = original
+
+    def rels(self, rng):
+        a = Counter({(u(f"w{i}"), u(f"c{rng.randint(0, 4)}")): rng.randint(1, 3) for i in range(30)})
+        b = Counter({(u(f"w{i}"), lit(rng.randint(1, 9))): rng.randint(1, 2) for i in range(0, 40, 2)})
+        c = Counter({(u(f"w{i}"), lit(rng.randint(1, 9))): 1 for i in range(0, 40, 3)})
+        return a, b, c
+
+    def test_join_of_two_bgps(self):
+        for seed in range(6):
+            a, b, _c = self.rels(random.Random(seed))
+            plan, relations = self.plan_of("SELECT ?w ?c ?d WHERE { { ?w :p ?c } { ?w :q ?d } FILTER(?d > 2) }",
+                                           [(["w", "c"], a), (["w", "d"], b)])
+            fast, trace = recompose.evaluate(plan, relations, use_weights=False)
+            self.assertTrue(any(f["op"] == "Join" for f in trace.get("folded", [])), trace)
+            self.assertEqual(canon(fast), canon(self.reference(plan, relations)), seed)
+
+    def test_optional_and_chained_optionals(self):
+        for seed in range(6):
+            a, b, c = self.rels(random.Random(seed))
+            plan, relations = self.plan_of(
+                "SELECT ?w ?c ?d ?e WHERE { ?w :p ?c . OPTIONAL { ?w :q ?d } OPTIONAL { ?w :r ?e } }",
+                [(["w", "c"], a), (["w", "d"], b), (["w", "e"], c)])
+            fast, trace = recompose.evaluate(plan, relations, use_weights=False)
+            self.assertEqual([f["op"] for f in trace["folded"]], ["LeftJoin", "LeftJoin"])
+            self.assertEqual(canon(fast), canon(self.reference(plan, relations)), seed)
+
+    def test_an_optional_with_a_condition_is_left_to_rdflib(self):
+        a, b, _c = self.rels(random.Random(1))
+        plan, relations = self.plan_of("SELECT ?w ?c ?d WHERE { ?w :p ?c . OPTIONAL { ?w :q ?d FILTER(?d > 5) } }",
+                                       [(["w", "c"], a), (["w", "d"], b)])
+        fast, trace = recompose.evaluate(plan, relations, use_weights=False)
+        self.assertFalse([f for f in trace.get("folded", []) if f["op"] == "LeftJoin"])
+        self.assertEqual(canon(fast), canon(self.reference(plan, relations)))
