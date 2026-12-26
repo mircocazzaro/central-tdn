@@ -212,3 +212,20 @@ class EliminationOrderTests(SimpleTestCase):
         self.assertTrue(trace["weighted"])
         self.assertLessEqual(trace["expanded_rows"], 5)
         self.assertGreater(result["total_rows"], 0)
+
+
+class BlankNodeTests(SimpleTestCase):
+    """A plan made of a query with ``[ ]`` (the NPD benchmark uses it a lot) is rebuilt like any other."""
+
+    def test_the_anonymous_variable_is_not_needed_and_the_multiplicities_are_kept(self):
+        query = P + "SELECT ?x ?d WHERE { ?x :v ?v . [] :takes ?d . }"
+        plan = hc.build_plan(query, lambda bid, atoms: [([i], "site_unique_bag", True) for i in range(len(atoms))])
+        self.assertEqual(sorted(tuple(c["vars"]) for c in plan["components"]), [("d",), ("x",)])
+        comp_d = next(c["id"] for c in plan["components"] if c["vars"] == ["d"])
+        comp_x = next(c["id"] for c in plan["components"] if c["vars"] == ["x"])
+        relations = {comp_d: Counter({(u("r"),): 2, (u("s"),): 1}), comp_x: Counter({(u("a"),): 1, (u("b"),): 3})}
+        fast, trace = recompose.evaluate(plan, relations)
+        slow, _ = recompose.evaluate(plan, relations, use_weights=False)
+        self.assertTrue(trace["weighted"])
+        self.assertEqual(canon(fast), canon(slow))
+        self.assertEqual(fast["total_rows"], (2 + 1) * (1 + 3))
