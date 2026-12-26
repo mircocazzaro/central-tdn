@@ -138,14 +138,34 @@ def bgp_relation(plan, relations, bgp_id, max_rows=DEFAULT_MAX_JOIN_ROWS, needed
     pending.sort(key=lambda x: len(x[2]))
     cid, vars_, rel = pending.pop(0)
     joined = [cid]
+
+    def eliminate(rel, vars_):
+        """Drop the variables nobody needs any more (not above the BGP, not in a component still to join)."""
+        if needed is None:
+            return rel, vars_
+        later = {v for _c, vs, _r in pending for v in vs}
+        keep = [v for v in vars_ if v in needed or v in later]
+        rel2, vars2 = _marginalise(rel, vars_, keep)
+        if len(vars2) != len(vars_):
+            steps.append({"marginalise": "+".join(joined), "dropped": [v for v in vars_ if v not in vars2],
+                          "rows": len(rel2), "from_rows": len(rel)})
+        return rel2, vars2
+
+    rel, vars_ = eliminate(rel, vars_)
     while pending:
-        pick = next((i for i, (_, v, _r) in enumerate(pending) if set(v) & set(vars_)), 0)
+        connected = [i for i, (_, v, _r) in enumerate(pending) if set(v) & set(vars_)]
+        if needed is not None and connected:
+            # fewest new variables first (a component that adds none only filters), then the smallest
+            pick = min(connected, key=lambda i: (len(set(pending[i][1]) - set(vars_)), len(pending[i][2])))
+        else:
+            pick = connected[0] if connected else 0
         ncid, nvars, nrel = pending.pop(pick)
         rel, new_vars, shared = _hash_join(rel, vars_, nrel, nvars, max_rows)
-        steps.append({"join": joined + [ncid], "with": ncid, "on": shared,
+        joined = joined + [ncid]
+        steps.append({"join": joined, "with": ncid, "on": shared,
                       "kind": "hash join" if shared else "cross product",
                       "rows": len(rel), "multiplicity": sum(rel.values())})
-        vars_, joined = new_vars, joined + [ncid]
+        rel, vars_ = eliminate(rel, new_vars)
     return rel, vars_, steps
 
 

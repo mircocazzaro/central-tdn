@@ -178,3 +178,37 @@ class PushdownTests(SimpleTestCase):
         _, trace = recompose.evaluate(plan, relations)
         dropped = sorted(v for st in trace["bgps"][0]["steps"] if "marginalise" in st for v in st["dropped"])
         self.assertEqual(dropped, ["a", "b"])            # ?d feeds the SUM: it stays
+
+
+class EliminationOrderTests(SimpleTestCase):
+    """Three groups of components that meet only on ?c (the shape of three wellbores of one operator)."""
+    BODY = ("SELECT DISTINCT ?c WHERE { ?a :t :X . ?a :o ?c . ?b :t :Y . ?b :o ?c . ?e :t :Z . ?e :o ?c . }")
+
+    def relations(self, rng, n, companies):
+        comp = [u(f"c{i}") for i in range(companies)]
+        rels = []
+        for v in "abe":
+            ids = [u(f"{v}{i}") for i in range(n)]
+            typed = Counter({(i,): rng.randint(1, 3) for i in ids if rng.random() < 0.8})
+            op = Counter({(i, rng.choice(comp)): rng.randint(1, 2) for i in ids})
+            rels += [([v], typed), ([v, "c"], op)]
+        return rels
+
+    def test_equal_to_the_copies_and_the_wellbore_variables_do_not_survive_the_join(self):
+        for seed in range(6):
+            rels = self.relations(random.Random(seed), 12, 3)
+            plan, relations = build(self.BODY, rels)
+            fast, trace = recompose.evaluate(plan, relations)
+            slow, _ = recompose.evaluate(plan, relations, use_weights=False)
+            self.assertEqual(canon(fast), canon(slow), seed)
+            self.assertTrue(trace["weighted"])
+            # the join never holds a row per combination of three wellbores
+            self.assertLessEqual(max(st.get("rows", 0) for st in trace["bgps"][0]["steps"]), 12 * 3 * 2)
+
+    def test_a_large_instance_stays_small(self):
+        rels = self.relations(random.Random(9), 300, 5)
+        plan, relations = build(self.BODY, rels)
+        result, trace = recompose.evaluate(plan, relations)       # the copies of this one are 300^3 per company
+        self.assertTrue(trace["weighted"])
+        self.assertLessEqual(trace["expanded_rows"], 5)
+        self.assertGreater(result["total_rows"], 0)
